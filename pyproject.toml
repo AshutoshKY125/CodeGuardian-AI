@@ -1,0 +1,26 @@
+[project]
+name = "codeguardian-ai"
+version = "0.1.0"
+description = "Agentic code review, vulnerability scanning and PR security gate on Azure"
+requires-python = ">=3.11"
+
+[tool.setuptools.packages.find]
+include = ["common*", "mcp_servers*", "rag*", "services*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+extend-exclude = ["evaluation/seeded_repo", "docs"]  # seeded_repo is deliberately vulnerable
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S"]  # S = bandit rules: we follow our own advice
+ignore = ["S101"]                          # assert is fine in tests
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S"]
+"infra/**" = ["E501"]  # long az CLI argument lists read better unwrapped

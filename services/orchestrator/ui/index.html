@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CodeGuardian AI</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 40 40" class="logo" aria-hidden="true"><path d="M20 3 34 8.5v10.5C34 28 28 34.5 20 37 12 34.5 6 28 6 19V8.5Z" fill="var(--accent)"/><path d="m13.5 20 4.5 4.5 8.5-9" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <div>
+        <div class="brand-name">CodeGuardian AI</div>
+        <div class="brand-sub">Agentic code review &amp; PR security gate</div>
+      </div>
+    </div>
+    <label class="who">Signed in as
+      <input id="user" spellcheck="false" autocomplete="off">
+      <span id="role" class="pill"></span>
+    </label>
+  </header>
+
+  <main>
+    <section class="repo-bar card">
+      <label>Repository <input id="repo" placeholder="owner/name" spellcheck="false"></label>
+      <label class="narrow">Branch <input id="ref" value="main" spellcheck="false"></label>
+      <nav class="tabs" role="tablist">
+        <button class="tab active" data-tab="scan" role="tab">Repository scan</button>
+        <button class="tab" data-tab="prs" role="tab">Pull requests</button>
+        <button class="tab" data-tab="history" role="tab">History</button>
+      </nav>
+    </section>
+
+    <!-- Repository scan -->
+    <section id="tab-scan" class="tab-panel">
+      <div class="card hero">
+        <div>
+          <h2>Scan the whole repository</h2>
+          <p class="muted">Static analysers find evidence, AI agents explain and validate it, and a report is published.</p>
+        </div>
+        <button id="run-scan" class="btn primary">Run full scan</button>
+      </div>
+      <div id="scan-view"></div>
+    </section>
+
+    <!-- Pull requests -->
+    <section id="tab-prs" class="tab-panel hidden">
+      <div class="card hero">
+        <div>
+          <h2>Pull request security gate</h2>
+          <p class="muted">Runs the same pipeline a GitHub webhook triggers, then posts a check run and a review on the PR.</p>
+        </div>
+        <button id="refresh-prs" class="btn">Refresh</button>
+      </div>
+      <div id="pr-list" class="pr-list"></div>
+      <div id="pr-view"></div>
+    </section>
+
+    <!-- History -->
+    <section id="tab-history" class="tab-panel hidden">
+      <div class="card">
+        <div class="card-head"><h2>Recent runs</h2><button id="refresh-history" class="btn">Refresh</button></div>
+        <div id="history"></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast hidden" role="status"></div>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,159 @@
+# CodeGuardian AI: Progress and Open Items
+
+_Last updated: 14 Dec 2026 (live verification of Phases 1–8 done)._ Update this file whenever a phase or a pending item changes._
+
+## Phase status
+
+| Phase | Code | Checkpoint (PLAN.md) | Notes |
+|---|---|---|---|
+| 1 Azure foundation | ✅ `infra/provision.sh`, `infra/smoke_test.py` | ✅ live: chat `gpt-4.1` + `text-embedding-3-small` (1536) + LangChain structured output | Config reduces a pasted Foundry/target URI to `https://<host>/` |
+| 2 Project skeleton | ✅ `common/` (models, config, logging, azure_clients, llm, mcp_client), tests, pre-commit | ✅ 26 tests pass, ruff clean | Blank `.env` values count as unset; `Finding.evidence` keeps exact whitespace |
+| 3 MCP servers | ✅ `mcp_servers/safety.py`, `repo_mcp`, `analysis_mcp` (+ `normalisers/`), `github_mcp` | ✅ live over streamable HTTP: list/read/traversal block, all 5 analysers (github-mcp not exercised yet) | Noise reduction: Bandit LOW dropped, pip-audit one finding per package, CWE-259≡798 de-dup |
+| 4 RAG | ✅ `rag/` + 5 knowledge docs | ✅ 11 chunks ingested; 5/5 test queries return the right source first | Add more real OWASP/CWE material to reach the 10-question gold set |
+| 5 Scanner agent | ✅ `services/scanner_agent/` | ✅ baseline: recall 0.91, vuln recall 1.0, precision 0.63 | Seeded repo `evaluation/seeded_repo/` + `ground_truth.csv` (12 defects), `evaluation/evaluate.py` |
+| 6 Validation + reports | ✅ validator, report builder + **`enrich.py`** (LLM writes explanation/fix only), report validator | ✅ live: report approved on the first build | Without enrichment the validator rightly rejected link-only fixes. Rebuilds re-explain exactly the flagged findings. |
+| 7 Memory | ✅ `common/memory.py`, `common/storage.py`, `POST /feedback` | ✅ live Cosmos: existing/fixed tagging, false-positive suppression, runs | Database `codeguardian` (serverless) |
+| 8 LangGraph | ✅ `graph.py`, `main.py` | ✅ live: full scan completed (**P 0.85 / R 0.92 / vuln R 1.0 / sev-acc 1.0 / F1 0.88**); PR scan BLOCK → paused → override → approve | HTTP API itself not yet exercised (needs a real https repo for `clone_repo`) |
+| 9 A2A services | ✅ `common/a2a_server.py`, `common/a2a_client.py`, `common/contracts.py`, `services/*/skills.py` + `main.py`, `services/orchestrator/agents.py`, `Dockerfile`, `mcp_servers/analysis_mcp/Dockerfile`, `docker-compose.yml` | ✅ live over A2A: full scan same quality, 13 findings tagged `existing`, PR block + override; drill: validator down → retry once → BLOCK; `scan_id` on agent logs; no-token call → 401 | Compose syntax valid; Docker engine wasn't running, so images not built yet. `AGENT_TRANSPORT=local\|a2a` |
+| 10 PR gate | ✅ `services/orchestrator/webhook.py` (HMAC, dedup, check in_progress), `common/github_auth.py` (App JWT → installation token), `services/pr_gate_agent/publish.py` (check run + annotations + review, comment fallback), override republishes | ✅ unit: policy table, signature/tamper/unsigned/duplicate/ignored · ⏳ live GitHub PR test needs your repo + GitHub App | Private repos cloned with a token header (never in the URL) |
+| 11 Microsoft platform | ✅ `services/report_validator_agent/foundry.py` (Foundry judgement, auto-fallback to local), `services/maf_track/` (separate `.venv-maf`) | ✅ MAF sequential + concurrent ran live · ⏳ Foundry needs `FOUNDRY_PROJECT_ENDPOINT` + `--create` | Comparison in `docs/design_note.md` |
+| 12 Deploy | ✅ `infra/deploy.sh` (ACR Tasks build, Container Apps, internal ingress, MI, Key Vault refs, Azure Files `/work`), `infra/deploy.env.example`, `.github/workflows/ci.yml` + `deploy.yml` (OIDC) | ⏳ not run (needs ACR, CAE, identity, Key Vault secrets) | Bicep version of provisioning still pending |
+| 13 Observability / eval / security | ✅ `common/telemetry.py` (App Insights metrics), `tests/test_prompt_injection.py`, `evaluation/evaluate.py`, `infra/budget.sh` | ✅ metrics no-op without a connection string; injection tests pass; eval meets targets | Workbook/KQL dashboards: see the Phase 13 skill 1 guide |
+| 14 Docs / demo | ✅ `README.md`, `docs/design_note.md` | ⏳ demo rehearsal | |
+
+### How to run the Phase 3–5 checkpoints
+
+Set `CG_WORK_ROOT` (for example `C:/cg-work`) for every shell. Then:
+
+```powershell
+$env:CG_WORK_ROOT="C:/cg-work"; .\.venv\Scripts\python -m mcp_servers.repo_mcp.server
+```
+```powershell
+$env:CG_WORK_ROOT="C:/cg-work"; .\.venv\Scripts\python -m mcp_servers.analysis_mcp.server
+```
+```powershell
+npx @modelcontextprotocol/inspector
+```
+Point the Inspector at `http://localhost:8101/mcp`, `:8102/mcp` and `:8103/mcp`. Then build the knowledge base and run a scan:
+
+```powershell
+.\.venv\Scripts\python -m rag.search_index
+```
+```powershell
+.\.venv\Scripts\python -m rag.ingest
+```
+```powershell
+$env:CG_WORK_ROOT="C:/cg-work"; .\.venv\Scripts\python -m services.scanner_agent.agent <scan_id>
+```
+
+## End-to-end test log (15 Dec 2026, local Docker stack against live Azure + GitHub)
+
+Setup: 9 containers (`docker compose`, orchestrator on **localhost:8080** because 8000 was taken), real Azure OpenAI / AI Search / Cosmos / Blob, GitHub App `codeguardian-ai-ashutoshky125` installed on private repo `AshutoshKY125/codeguardian-sandbox`.
+
+| # | Feature | Result |
+|---|---|---|
+| F1 | All 9 services healthy | ✅ |
+| F2 | Agent cards; A2A without token → 401; API without X-User → 401 | ✅ |
+| F3 | Full scan via `POST /scans` of the private GitHub repo (App-token clone → 5 agents over A2A → Cosmos → Blob upload) | ✅ 83 s; P 0.79 / R 0.92 / vuln R 1.0 / sev-acc 1.0 |
+| F4 | Feedback: non-reviewer 403, unknown fingerprint 404, reviewer marks false positive → rescan: 11 `existing`, finding moved to suppressed appendix | ✅ |
+| F5 | PR gate on real PRs via signed webhook: PR #1 (injections) → check **failure**, 4 annotations, CHANGES_REQUESTED; PR #2 (docs) → check **success**, APPROVED | ✅ (after fix 5) |
+| F6 | Override: non-reviewer 403, short reason 422; reviewer override → PR #1 check success + APPROVED; audit record (user, reason, time, 4 fingerprints) in Cosmos | ✅ |
+| F7 | Unsigned / wrongly signed webhook → 401 | ✅ |
+
+**Bugs found and fixed during E2E testing**
+1. Shared image had no `git`, so repo-mcp couldn't clone. Failed closed correctly; added git to the `Dockerfile`.
+2. `STORAGE_CONNECTION_STRING` held an account key, not a connection string. The client now accepts either (with `BLOB_ACCOUNT_URL`).
+3. Suppressed findings were reported as "fixed". `diff_findings(still_present=...)` now excludes them.
+4. AI + Bandit duplicate on the MD5 line (CWE-327 vs 328). Added the weak-hash CWE equivalence group.
+5. **PR mode kept dependency findings for every PR**, so a docs-only PR was blocked. They're now kept only when the PR changes the requirements file.
+6. Runs didn't record `pr_number` / `head_sha`, making overrides hard to target. Now stored.
+7. Local port 8000 conflict, so the orchestrator host port is configurable (`ORCHESTRATOR_HOST_PORT`, default 8080).
+8. Provisioning on Windows: `az` couldn't read Git-Bash `/tmp` paths (now `cygpath -m`), and the CLI needed the `application-insights` and `containerapp` extensions pre-installed.
+
+## Demo UI (15 Dec 2026)
+
+- `services/orchestrator/ui/` holds a vanilla HTML/CSS/JS single page served at `/` by the orchestrator.
+- `services/orchestrator/ui_api.py` provides the endpoints behind it: `/api/config`, `/api/runs`, `/api/scans/{id}/progress|findings|report`, `/api/prs` and `/api/prs/scan`.
+- The last of these, `/api/prs/scan`, runs the same code as a verified webhook; it's needed because GitHub can't reach localhost.
+- github-mcp gained the `list_open_prs` and `get_pr` tools.
+- Presentation and demo script: `/ui/presentation.html`.
+- Fixes made while testing the UI:
+  - The stepper showed clone as pending, and showed every step as done on a failed run. It now marks the failed step.
+  - "Fixed" counted unreproduced AI findings. Only deterministic tool findings count now.
+  - Bandit titles are now readable.
+  - The history query now takes TOP as a parameter.
+  - The deploy context no longer uploads `.venv-maf`.
+  - Bash path conversion for `az` and Python under Git Bash.
+
+## Azure environment (shared subscription, Contributor on RG `Azure` only)
+
+Contributor can't create role assignments, so `infra/provision_shared.sh` uses a Key Vault in access-policy mode, service keys stored only in Key Vault (Container Apps secret refs), Cosmos data-plane RBAC (keyless), and ACR admin credentials kept in Key Vault. Resources: `acrcgashu`, `law-cgashu`, `appi-cgashu`, `cae-cgashu` (eastus), `id-cgashu`, `kv-cgashu`, file share `cgwork` on `stcodeguardashu`; apps are named `cgashu-*`. Reused: `Foundry-Ashu`, `srch-codeguard-ashu`, `cosmos-ashu`, `stcodeguardashu`. Deploy: `bash infra/deploy.sh` (one shared image + analysis image; YAML specs from `infra/deploy.py`).
+
+## Needs your input next
+
+1. **GitHub:** the repo link (for pushing) plus a GitHub App and sandbox repo for the live PR test (`study/00_resources_setup.md` §9–10), then fill `GITHUB_APP_ID`, `GITHUB_PRIVATE_KEY_PATH` and `WEBHOOK_SECRET` in `.env`.
+2. **Blob Storage** (§4) for uploading reports.
+3. **Optional:**
+   - Foundry project → `FOUNDRY_PROJECT_ENDPOINT`, then run `python -m services.report_validator_agent.foundry --create` → `FOUNDRY_AGENT_ID`.
+   - App Insights → `APPLICATIONINSIGHTS_CONNECTION_STRING`.
+4. **For Azure deploy:** ACR, Container Apps environment, managed identity, Key Vault with the 3 secrets, and `infra/.deploy.env`.
+5. **Docker Desktop running** to build and run `docker compose up --build`.
+
+## Pending: code (do later)
+
+- [ ] **Tests not yet written**, skipped to save tokens:
+  - `mcp_servers/safety.py`: traversal, symlink escape, timeout
+  - normalisers: one fixture per tool output in `tests/fixtures/`
+  - `rag/ingest.chunk`
+  - scanner `merge`, `evidence_matches`, `risk_score`
+- [x] Seeded repo + ground truth + compact `evaluation/evaluate.py` (done). Still to do: the full evaluator from the Phase 13 guide (CI exit codes, experiment summaries).
+- [ ] ~~Seeded vulnerable repo~~ in `evaluation/seeded_repo/` and `evaluation/ground_truth.csv` (spec in `.claude/skills/evaluate-scanner/SKILL.md`), plus `evaluation/evaluate.py`. Full code is in the Phase 13 skill 2 study guide.
+- [ ] **Retrieval eval** (10-question gold set, ≥ 9/10): `evaluation/retrieval_eval.py`, code in the Phase 4 skill 4 guide.
+- [ ] **Phase 6–8 tests:**
+  - validator: `bounded_severity`, `evidence_at`
+  - report: `mechanical_checks` with corrupted-report fixtures
+  - memory: `diff_findings`, `active_suppressions`
+  - graph: "a broken report loops once, then fails closed", using fake nodes
+  - API: feedback auth and 404s (TestClient)
+- [ ] **Durable checkpointer:** `main.py` uses `InMemorySaver`, so a restart loses paused reviews. Switch to SQLite, Postgres or Cosmos (see the Phase 8 skill 2 guide).
+- [ ] **Real API authentication:** `X-User` header for now; Phase 9 adds Entra ID / signed tokens. Don't expose the API before then.
+- [ ] **Phase 8 fan-out:** the scanner already parallelises internally. Optional: LangGraph `Send` fan-out per file group, as the study guide shows.
+- [ ] **Phase 10:** the `publish` node posts nothing to GitHub yet. Add check run and review publishing through github-mcp.
+- [ ] **Large files:** the scanner currently sends only the first `MAX_TOKENS_PER_FILE` tokens of big files. Add line windowing in Phase 8.
+- [ ] **Config keys the guides introduce but `common/config.py` lacks:** `AUTH_MODE`, `CHECKPOINTER`, `SCAN_CONCURRENCY` (`FEEDBACK_REVIEWERS` is done). Add them when building Phases 7–9.
+- [ ] **Microsoft Agent Framework** needs `mcp>=2.2`, which conflicts with this project's `mcp<2` pin (required by `langchain-mcp-adapters`). Give the MAF service its own requirements file in Phase 11.
+- [x] "Max 2 report rebuilds" means 2 builds in total (the first plus one rebuild), implemented in `route_after_report_check`.
+
+## Pending: study-guide clean-up (all 44 guides are written; these are consistency fixes)
+
+- [ ] Turn plain-text cross-references into real links in the Phase 1, 5 and 6 guides (for example `study/phase04_*` → the actual file).
+- [ ] **Phase 1 guides:** they teach workarounds for `provision.sh` bugs that are now fixed in the script (`MSYS_NO_PATHCONV`, suffix persistence, the `reports` container, serverless Cosmos, the Search role). Reword them as "the script does X because…".
+- [ ] **Phase 2 skill 2 (Pydantic):** it describes `str_strip_whitespace` on `Finding` (now removed, so evidence keeps its whitespace) and blank keys becoming an empty `SecretStr` (now `env_ignore_empty=True`). Its settings table also misses `EMBED_DIMENSIONS`.
+- [ ] **Phase 7 skill 2 (Cosmos):** it says provisioning creates a provisioned-throughput account (now serverless). Its TTL note still applies.
+- [ ] **Phase 3–5 Level 4 sections vs the real code:** some file and function names differ. The guides use `rag/clients.py` where the real code is `rag/search_index.py` (which holds `embed_texts`/`index_client`), and the scanner details differ. Align the guides with the code.
+- [ ] **`00_resources_setup.md`:** add a note that `az login` doesn't work inside Docker containers, so the local Docker Compose stack uses the optional keys in `.env`.
+- [ ] Verify the snippets marked *version-sensitive* when you reach each phase (MCP, A2A SDK 1.x, LangChain 1.x, LangGraph, MAF, Foundry 2.x, azure-monitor-opentelemetry).
+
+## Environment notes
+
+- **Scanners:** Bandit, pip-audit and Semgrep come from `requirements-dev.txt`. **Gitleaks 8.30.1** isn't a pip package: it's the official GitHub release binary (checksum verified), copied to `.venv/Scripts/gitleaks.exe`. On a fresh clone, download it again from github.com/gitleaks/gitleaks/releases; the analysis-mcp Docker image installs it in Phase 12.
+- **Azure (live, tested):** Cosmos DB account (serverless) with database `codeguardian` and containers `findings`, `feedback`, `runs` (pk `/repo`). AI Search indexes `security-knowledge` and `finding-memory` (1536 dims, for `text-embedding-3-small`).
+- **Still blank in `.env`:** `AOAI_ENDPOINT` / `AOAI_API_KEY` / deployment names (blocks smoke test, ingest and LLM agents), and Blob (reports are built but not uploaded until it's set).
+
+## How to re-run the live end-to-end check
+
+Start repo-mcp and analysis-mcp with `CG_WORK_ROOT` pointing at a folder that contains a copy of `evaluation/seeded_repo` named `seeded`. Then run the graph with `workspace_ready: True`. This flag is for tests only and the API can't set it. Score the report with `python -m evaluation.evaluate <report.json>`.
+
+## Key decisions so far
+
+- **Secrets:** Gitleaks runs without `--redact` so the normaliser can mask the exact value. Raw output never leaves the analysis-mcp process, and any unmatched long token is masked as a fallback.
+- **Severity:** findings for high-risk CWEs (injection, hard-coded credentials, deserialisation) are raised one level by the normaliser, so Bandit's *medium* SQL injection becomes `major` and blocks.
+- **Report enrichment:** the LLM may rewrite only `explanation` and `suggested_fix`; location, evidence and severity are copied by code.
+- **Fail reasons:** a failure always says why, including the report-validation defects when there was no node error.
+- **Scanner output:** the LLM returns a strict `LLMFindingList`, which code converts to `Finding`. Findings whose evidence doesn't match the file are dropped and counted in `llm_rejected`.
+- **`ScanResult.complete = False`** (tool error, LLM error or skipped files) means the orchestrator must **fail closed** in PR mode.
+- **Azure clients** are built only in `common/azure_clients.py`. A key from `.env` is optional; otherwise `DefaultAzureCredential` is used.
+- **Full scans** never trigger the gate. **PR scans** publish the BLOCK first (fail closed), then wait for an optional reviewer override.
+- **Graph state** holds findings as JSON dicts, not Pydantic objects, so it is safe to checkpoint.
+- **Docker images** are built from the repo root (`-f services/<svc>/Dockerfile .`).
+- **`FOUNDRY_AGENT_ID`** is `name:version` (the current Foundry agents API).

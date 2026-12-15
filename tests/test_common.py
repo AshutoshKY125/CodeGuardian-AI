@@ -1,0 +1,50 @@
+import json
+import logging
+
+from common.config import Settings
+from common.logging import JsonFormatter, mask_secrets, scan_id_var
+
+
+def test_settings_from_env(monkeypatch):
+    monkeypatch.setenv("CHAT_DEPLOYMENT", "chat-test")
+    monkeypatch.setenv("MAX_FILES", "5")
+    monkeypatch.setenv("WEBHOOK_SECRET", "s3cr3t-value")
+    s = Settings(_env_file=None)
+    assert s.chat_deployment == "chat-test"
+    assert s.max_files == 5
+    assert "s3cr3t" not in repr(s)  # SecretStr hides the value
+    assert s.webhook_secret.get_secret_value() == "s3cr3t-value"
+
+
+def test_mask_secrets():
+    out = mask_secrets("password = 'hunter2abc' token=ghp_ABCDEFGHIJKLMNOP")
+    assert "hunter2abc" not in out
+    assert "ABCDEFGHIJKLMNOP" not in out
+
+
+def test_json_log_carries_scan_id():
+    token = scan_id_var.set("scan-123")
+    try:
+        rec = logging.LogRecord("t", logging.INFO, __file__, 1, "api_key=abcd1234zz", None, None)
+        payload = json.loads(JsonFormatter().format(rec))
+    finally:
+        scan_id_var.reset(token)
+    assert payload["scan_id"] == "scan-123"
+    assert "1234zz" not in payload["msg"]
+
+
+def test_blank_key_is_none(monkeypatch):
+    monkeypatch.setenv("AOAI_API_KEY", "")
+    assert Settings(_env_file=None).aoai_api_key is None
+
+
+def test_aoai_endpoint_reduced_to_base(monkeypatch):
+    monkeypatch.setenv("AOAI_ENDPOINT", "https://x.services.ai.azure.com/openai/v1/responses")
+    assert Settings(_env_file=None).aoai_endpoint == "https://x.services.ai.azure.com/"
+
+
+def test_suppressed_findings_are_not_marked_fixed():
+    from common.memory import diff_findings
+
+    statuses, fixed = diff_findings([], {"fp-suppressed", "fp-gone"}, still_present={"fp-suppressed"})
+    assert fixed == ["fp-gone"]

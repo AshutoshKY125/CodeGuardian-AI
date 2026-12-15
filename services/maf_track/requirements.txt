@@ -1,0 +1,6 @@
+# Separate environment: agent-framework needs mcp>=2.2, the main project pins mcp<2.
+#   python -m venv .venv-maf ; .\.venv-maf\Scripts\pip install -r services/maf_track/requirements.txt
+agent-framework
+azure-identity>=1.19
+pydantic>=2.9
+pydantic-settings>=2.6

@@ -1,0 +1,26 @@
+# Shared dependencies for CodeGuardian AI (pin exact versions once the stack is validated).
+pydantic>=2.9
+pydantic-settings>=2.6
+fastapi>=0.115
+uvicorn[standard]>=0.32
+httpx>=0.27
+PyJWT[crypto]>=2.9
+jinja2>=3.1
+
+# LLM + agents
+openai>=1.55
+tiktoken>=0.8
+langchain>=0.3
+langchain-openai>=0.2
+langgraph>=0.2
+a2a-sdk[http-server]>=1.4,<2
+mcp>=1.24,<2  # langchain-mcp-adapters requires mcp 1.x; servers use FastMCP
+
+# Azure SDKs
+azure-identity>=1.19
+azure-search-documents>=11.5
+azure-cosmos>=4.8
+azure-storage-blob>=12.23
+azure-keyvault-secrets>=4.9
+azure-ai-projects>=2.0  # Phase 11: Foundry Agent Service
+azure-monitor-opentelemetry>=1.6  # Phase 13: App Insights

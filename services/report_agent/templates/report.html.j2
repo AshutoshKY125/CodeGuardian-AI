@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>CodeGuardian report · {{ r.repo }} @ {{ r.ref }}</title>
+<style>
+ body{font-family:Segoe UI,Arial,sans-serif;margin:32px;color:#0f172a;max-width:1100px}
+ h1{margin-bottom:0} .muted{color:#64748b} table{border-collapse:collapse;width:100%;margin:12px 0}
+ th,td{border:1px solid #e2e8f0;padding:6px 8px;text-align:left;font-size:14px;vertical-align:top}
+ th{background:#f1f5f9} pre{background:#0f172a;color:#e2e8f0;padding:10px;border-radius:6px;overflow:auto;font-size:13px}
+ .sev{padding:2px 8px;border-radius:10px;font-weight:600;font-size:12px}
+ .critical{background:#fee2e2;color:#b91c1c}.major{background:#ffedd5;color:#c2410c}
+ .minor{background:#fef3c7;color:#a16207}.info{background:#e0f2fe;color:#0369a1}
+ .finding{border:1px solid #e2e8f0;border-radius:10px;padding:12px 16px;margin:12px 0}
+</style></head><body>
+<h1>CodeGuardian AI report</h1>
+<p class="muted">{{ r.repo }} · {{ r.ref }} · mode {{ r.mode }} · scan {{ r.scan_id }} · {{ r.generated_at }}</p>
+
+<h2>1. Executive summary</h2>
+<p>Overall risk: <span class="sev {{ 'critical' if r.overall_risk in ('critical','high') else 'minor' }}">{{ r.overall_risk|upper }}</span></p>
+<table><tr>{% for s, n in r.summary_counts.items() %}<th>{{ s }}</th>{% endfor %}</tr>
+<tr>{% for s, n in r.summary_counts.items() %}<td>{{ n }}</td>{% endfor %}</tr></table>
+<p class="muted">Model {{ r.model or 'n/a' }} · prompt {{ r.prompt_version or 'n/a' }} · tools {{ r.tools|join(', ') }}</p>
+
+<h2>2. Scope and method</h2>
+<p>{{ r.files_scanned }} files scanned{% if r.files_skipped %}, {{ r.files_skipped|length }} skipped (limits){% endif %}.
+Static analysis provides evidence; an LLM explains and validates; every finding quotes real code.</p>
+
+<h2>3. Findings overview</h2>
+<table><tr><th>Category</th><th>Count</th></tr>
+{% for c, n in r.category_counts.items() %}<tr><td>{{ c }}</td><td>{{ n }}</td></tr>{% endfor %}</table>
+<p>New {{ r.change_counts.get('new', 0) }} · existing {{ r.change_counts.get('existing', 0) }} · fixed {{ r.change_counts.get('fixed', 0) }}</p>
+<table><tr><th>Top risky files</th><th>Findings</th></tr>
+{% for f, n in r.top_files %}<tr><td>{{ f }}</td><td>{{ n }}</td></tr>{% endfor %}</table>
+
+<h2>4. Detailed findings</h2>
+{% for item in r.findings %}{% set f = item.finding %}
+<div class="finding">
+ <h3>{{ f.id }}: {{ f.title }}</h3>
+ <p><span class="sev {{ f.severity.value }}">{{ f.severity.value }}</span> {{ f.category.value }} · confidence {{ '%.2f'|format(f.confidence) }} · {{ item.status }}</p>
+ <p><b>{{ f.file_path }}</b>, lines {{ f.start_line }}–{{ f.end_line }}{% if f.cwe %} · {{ f.cwe }}{% endif %}{% if f.owasp %} · {{ f.owasp }}{% endif %}{% if f.rule_id %} · <span class="muted">{{ f.rule_id }}</span>{% endif %}</p>
+ <pre>{{ f.evidence }}</pre>
+ <p>{{ f.explanation }}</p>
+ <p><b>Suggested fix:</b> {{ f.suggested_fix }}</p>
+</div>
+{% else %}<p>No findings.</p>{% endfor %}
+
+<h2>5. Suppressed findings</h2>
+{% if r.suppressed %}<table><tr><th>Finding</th><th>Decision</th><th>By</th><th>When</th></tr>
+{% for s in r.suppressed %}<tr><td>{{ s.finding.title }} ({{ s.finding.file_path }})</td><td>{{ s.decision }}</td><td>{{ s.user }}</td><td>{{ s.timestamp }}</td></tr>{% endfor %}</table>
+{% else %}<p>None.</p>{% endif %}
+
+<h2>6–7. Dependencies, secrets and code quality</h2>
+<p>See findings with rules <code>pip-audit:*</code>, <code>gitleaks:*</code> (secrets masked) and <code>ruff:*</code> above.</p>
+
+<h2>8. Recommendations</h2>
+<ul><li>Fix first: {{ r.recommendations.get('fix_first', [])|join(', ') or '-' }}</li>
+<li>Fix next: {{ r.recommendations.get('fix_next', [])|join(', ') or '-' }}</li>
+<li>Backlog: {{ r.recommendations.get('backlog', [])|join(', ') or '-' }}</li></ul>
+
+<h2>9. Validation record</h2>
+<p>{{ 'Approved' if r.validation.get('approved') else 'Not approved' }}{% if r.validation.get('checks') %}: {{ r.validation.checks|join(', ') }}{% endif %}</p>
+
+<h2>Limitations</h2>
+<ul>{% for l in r.limitations %}<li>{{ l }}</li>{% else %}<li>None recorded.</li>{% endfor %}</ul>
+</body></html>

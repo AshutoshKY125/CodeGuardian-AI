@@ -1,0 +1,11 @@
+# Gitleaks config: default rules, plus an allowlist for paths that contain
+# deliberately FAKE secrets (teaching examples and the seeded vulnerable repo).
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Intentional fake secrets used for learning and evaluation"
+paths = [
+  '''^study/''',
+  '''^evaluation/seeded_repo/''',
+]

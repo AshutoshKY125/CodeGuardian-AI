@@ -1,0 +1,314 @@
+"""Orchestrator workflow (Phase 8): LangGraph state machine with retries, fail-closed routing,
+a global time budget and a human-review interrupt.
+
+prepare_repo -> scan -> validate_findings -> build_report -> validate_report
+   validate_report: approved -> decide_pr (pr) | publish (full); defects -> build_report (once); else fail
+   decide_pr -> publish -> human_review (only if BLOCK) -> END
+Any node error or budget overrun -> fail (decision BLOCK, fail closed).
+Agents are called in-process here; Phase 9 swaps these calls for A2A clients.
+"""
+
+from __future__ import annotations
+
+import operator
+import time
+from typing import Annotated, Any, TypedDict
+
+from langgraph.graph import END, START, StateGraph
+from langgraph.types import interrupt
+
+from common.config import get_settings
+from common.contracts import BuildInput, GateInput, ReportCheckInput, ScanInput, ValidateInput
+from common.logging import get_logger, scan_id_var
+from common.memory import active_suppressions, diff_findings, split_suppressed
+from common.models import Finding
+from common.report import Report
+from common.storage import get_store
+from services.orchestrator import agents
+
+log = get_logger("orchestrator")
+
+
+class ScanState(TypedDict, total=False):
+    scan_id: str
+    repo: str  # logical repo name, e.g. owner/name (memory partition)
+    repo_url: str
+    ref: str
+    mode: str  # full | pr
+    pr_number: int
+    head_sha: str
+    check_run_id: int
+    changed_files: list[str]
+    workspace_ready: bool
+    deadline: float  # epoch seconds
+    scan_meta: dict
+    scan_complete: bool
+    candidate_findings: list[dict]
+    validated_findings: list[dict]
+    suppressed: list[dict]
+    report_draft: dict
+    report_status: str  # approved | defects
+    report_defects: list[str]
+    build_count: int
+    decision: dict
+    published: dict
+    override: dict
+    status: str  # running | completed | failed | awaiting_review
+    errors: Annotated[list[str], operator.add]
+
+
+def _f(items: list[dict]) -> list[Finding]:
+    return [Finding.model_validate(d) for d in items]
+
+
+def _d(items: list[Finding]) -> list[dict]:
+    return [f.model_dump(mode="json") for f in items]
+
+
+def guarded(name: str, fn):
+    """Wrap a node: enforce the time budget and turn exceptions into errors (routed to fail)."""
+
+    async def node(state: ScanState) -> dict[str, Any]:
+        scan_id_var.set(state.get("scan_id"))
+        if time.time() > state.get("deadline", float("inf")):
+            return {"errors": [f"{name}: global time budget exceeded"]}
+        try:
+            return await fn(state)
+        except Exception as exc:
+            log.exception("node %s failed", name)
+            return {"errors": [f"{name}: {type(exc).__name__}: {str(exc)[:300]}"]}
+
+    return node
+
+
+# ----------------------------------------------------------------- nodes
+async def prepare_repo(s: ScanState) -> dict:
+    from common.mcp_client import call_tool
+
+    if s.get("workspace_ready"):  # tests/evaluation only: workspace pre-copied; not settable via the API
+        return {"status": "running"}
+    res = await call_tool(
+        get_settings().repo_mcp_url,
+        "clone_repo",
+        {"repo_url": s["repo_url"], "ref": s["ref"], "scan_id": s["scan_id"]},
+    )
+    if "error" in res:
+        return {"errors": [f"prepare_repo: {res['error']} {res.get('detail', '')[:200]}"]}
+    return {"status": "running"}
+
+
+async def scan(s: ScanState) -> dict:
+    files = s.get("changed_files") if s.get("mode") == "pr" else None
+    result = await agents.scan(ScanInput(repo=s["scan_id"], files=files), **_call(s))
+    meta = result.model_dump(exclude={"findings"})
+    return {"candidate_findings": _d(result.findings), "scan_meta": meta, "scan_complete": result.complete}
+
+
+async def validate_findings(s: ScanState) -> dict:
+    suppressions = active_suppressions(get_store().list_feedback(s["repo"]))
+    inp = ValidateInput(repo=s["scan_id"], candidates=_f(s.get("candidate_findings", [])),
+                        suppressed_fingerprints=sorted(suppressions))  # fmt: skip
+    res = await agents.validate(inp, **_call(s))
+    _, suppressed = split_suppressed(res.suppressed, suppressions)
+    return {"validated_findings": _d(res.validated), "suppressed": suppressed}
+
+
+async def build_report(s: ScanState) -> dict:
+    findings = _f(s.get("validated_findings", []))
+    first = s.get("build_count", 0) == 0
+    flagged: set[str] = set()
+    if (
+        not first
+    ):  # rebuild: re-explain exactly the findings the validator flagged (ids are CG-NNNN by position)
+        prev = {i["finding"]["id"]: i["finding"]["fingerprint"] for i in _report_items(s)}
+        flagged = {prev[d.split(" ")[0].rstrip(":")] for d in s.get("report_defects", [])
+                   if d.split(" ")[0].rstrip(":") in prev}  # fmt: skip
+    statuses, _ = diff_findings(findings, get_store().previous_fingerprints(s["repo"]))
+    # "fixed" only for deterministic tool findings: LLM findings are not reproducible run to run
+    _, fixed = diff_findings(
+        findings, get_store().previous_fingerprints(s["repo"], deterministic_only=True), _suppressed_fps(s)
+    )
+    if s.get("mode") == "pr":
+        fixed = []  # a PR scan only sees part of the repo: never mark findings fixed from it
+    inp = BuildInput(
+        scan_id=s["scan_id"], repo=s["repo"], ref=s["ref"], mode=s.get("mode", "full"), findings=findings,
+        statuses=statuses, fixed=fixed, suppressed=s.get("suppressed", []),
+        meta={**s.get("scan_meta", {}), "model": get_settings().chat_deployment},
+        defects_to_fix=s.get("report_defects"), enrich_all=first, enrich_fingerprints=sorted(flagged),
+    )  # fmt: skip
+    out = await agents.build(inp, **_call(s))
+    return {"report_draft": out.report.model_dump(mode="json"), "build_count": s.get("build_count", 0) + 1,
+            "validated_findings": _d(out.findings)}  # fmt: skip
+
+
+def _report_items(s: ScanState) -> list[dict]:
+    """Report findings with the pre-masking fingerprint of each (to map CG ids back to findings)."""
+    items = (s.get("report_draft") or {}).get("findings", [])
+    by_pos = sorted(
+        _f(s.get("validated_findings", [])), key=lambda f: (-f.severity.rank, f.file_path, f.start_line)
+    )
+    return [
+        {"finding": {"id": i["finding"]["id"], "fingerprint": f.fingerprint}}
+        for i, f in zip(items, by_pos, strict=False)
+    ]
+
+
+async def validate_report(s: ScanState) -> dict:
+    inp = ReportCheckInput(report=Report.model_validate(s["report_draft"]), repo=s["scan_id"])
+    v = await agents.check_report(inp, **_call(s))
+    draft = s["report_draft"] | {"validation": v.model_dump()}
+    return {"report_status": "approved" if v.approved else "defects", "report_defects": v.defects,
+            "report_draft": draft}  # fmt: skip
+
+
+async def decide_pr(s: ScanState) -> dict:
+    report = Report.model_validate(s["report_draft"])
+    inp = GateInput(findings=[i.finding for i in report.findings], scan_ok=s.get("scan_complete", False),
+                    report_ok=True)  # fmt: skip
+    result = await agents.decide(inp, **_call(s))
+    return {"decision": result.model_dump(mode="json")}
+
+
+def _suppressed_fps(s: ScanState) -> set[str]:
+    return {Finding.model_validate(e["finding"]).fingerprint for e in s.get("suppressed", [])}
+
+
+def _call(s: ScanState) -> dict:
+    return {"scan_id": s["scan_id"], "deadline": s.get("deadline")}
+
+
+async def publish(s: ScanState) -> dict:
+    from services.report_agent.builder import publish as upload
+
+    report = Report.model_validate(s["report_draft"])
+    store = get_store()
+    statuses, fixed = diff_findings(
+        _f(s.get("validated_findings", [])),
+        store.previous_fingerprints(s["repo"], deterministic_only=True),
+        _suppressed_fps(s),
+    )
+    store.save_findings(s["repo"], s["scan_id"], _f(s.get("validated_findings", [])),
+                        fixed if s.get("mode") != "pr" else [])  # fmt: skip
+    blobs = (
+        upload(report) if get_settings().blob_account_url or get_settings().storage_connection_string else {}
+    )
+    if s.get("mode") == "pr" and s.get("pr_number") and _github_configured():
+        blobs["github"] = (await _publish_github(s, report, s["decision"])).model_dump()
+    status = "awaiting_review" if s.get("decision", {}).get("decision") == "block" else "completed"
+    _save_run(s, status, blobs)
+    return {"published": blobs, "status": status}
+
+
+async def human_review(s: ScanState) -> dict:
+    """Pause until an authorised reviewer resumes with {approve, user, reason} (POST /scans/{id}/override)."""
+    answer = interrupt(
+        {"scan_id": s["scan_id"], "decision": s.get("decision"), "question": "override the block?"}
+    )
+    if answer.get("approve") and answer.get("reason") and answer.get("user"):
+        fingerprints = [Finding.model_validate(d).fingerprint for d in s.get("validated_findings", [])]
+        override = {**answer, "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                    "fingerprints": fingerprints}  # fmt: skip
+        decision = s["decision"] | {"decision": "approve", "reason": f"reviewer override: {answer['reason']}"}
+        published = dict(s.get("published", {}))
+        if s.get("mode") == "pr" and s.get("pr_number") and _github_configured():
+            try:
+                published["github"] = (await _publish_github(s, None, decision)).model_dump()
+            except Exception as exc:  # the override is recorded even if GitHub is unreachable
+                published["github_error"] = str(exc)[:300]
+        _save_run(s | {"decision": decision, "override": override}, "completed", published)
+        return {"override": override, "decision": decision, "status": "completed", "published": published}
+    _save_run(s, "completed", s.get("published", {}))
+    return {"status": "completed"}
+
+
+def _github_configured() -> bool:
+    """No GitHub credentials (local tests) -> nothing can be posted; the run still records BLOCK."""
+    st = get_settings()
+    return bool(
+        st.github_token or (st.github_app_id and (st.github_private_key or st.github_private_key_path))
+    )
+
+
+async def _publish_github(s: ScanState, report: Report | None, decision: dict):
+    from services.pr_gate_agent.publish import PublishInput
+
+    inp = PublishInput(repo=s["repo"], pr_number=s["pr_number"], check_run_id=s.get("check_run_id"),
+                       head_sha=s.get("head_sha"), decision=decision, report=report,
+                       report_link=(s.get("published") or {}).get("html"))  # fmt: skip
+    return await agents.publish_pr(inp, **_call(s))
+
+
+async def fail(s: ScanState) -> dict:
+    why = s.get("errors") or [f"report validation failed after {s.get('build_count', 0)} build(s): "
+                              + "; ".join(s.get("report_defects", []))[:400]]  # fmt: skip
+    decision = {"decision": "block", "reason": "fail closed: " + "; ".join(why)[:500]}
+    published: dict = {}
+    if s.get("mode") == "pr" and s.get("pr_number") and _github_configured():  # visible on the PR
+        try:
+            published["github"] = (await _publish_github(s, None, decision)).model_dump()
+        except Exception as exc:
+            published["github_error"] = str(exc)[:300]
+    _save_run(s | {"decision": decision}, "failed", published)
+    return {"decision": decision, "status": "failed", "published": published}
+
+
+def _save_run(s: dict, status: str, blobs: dict) -> None:
+    from common.telemetry import record_scan
+
+    started = s.get("deadline", time.time()) - get_settings().scan_timeout_seconds
+    record_scan(mode=s.get("mode", "full"), status=status, duration_s=max(0.0, time.time() - started),
+                severity_counts=(s.get("report_draft") or {}).get("summary_counts"),
+                decision=(s.get("decision") or {}).get("decision"),
+                rejected=len(s.get("candidate_findings", [])) - len(s.get("validated_findings", [])),
+                )  # fmt: skip
+    get_store().save_run(s["repo"], {
+        "scan_id": s["scan_id"], "mode": s.get("mode"), "ref": s.get("ref"), "status": status,
+        "pr_number": s.get("pr_number"), "head_sha": s.get("head_sha"),
+        "decision": s.get("decision"), "override": s.get("override"), "errors": s.get("errors", []),
+        "report_blobs": blobs, "build_count": s.get("build_count", 0),
+        "counts": (s.get("report_draft") or {}).get("summary_counts"),
+    })  # fmt: skip
+
+
+# ----------------------------------------------------------------- routing
+def ok_or_fail(nxt: str):
+    return lambda s: "fail" if s.get("errors") else nxt
+
+
+def route_after_report_check(s: ScanState) -> str:
+    if s.get("errors"):
+        return "fail"
+    if s.get("report_status") == "approved":
+        return "decide_pr" if s.get("mode") == "pr" else "publish"
+    # "max 2 report builds": the first build plus one rebuild, then fail closed
+    return "build_report" if s.get("build_count", 0) < get_settings().max_report_rebuilds else "fail"
+
+
+def route_after_publish(s: ScanState) -> str:
+    if s.get("errors"):
+        return "fail"
+    return "human_review" if s.get("decision", {}).get("decision") == "block" else END
+
+
+def build_graph(checkpointer=None):
+    g = StateGraph(ScanState)
+    nodes = {
+        "prepare_repo": prepare_repo, "scan": scan, "validate_findings": validate_findings,
+        "build_report": build_report, "validate_report": validate_report, "decide_pr": decide_pr,
+        "publish": publish,
+    }  # fmt: skip
+    for name, fn in nodes.items():
+        g.add_node(name, guarded(name, fn))
+    g.add_node("human_review", human_review)  # not guarded: interrupt() must propagate
+    g.add_node("fail", fail)
+    g.add_edge(START, "prepare_repo")
+    for a, b in [("prepare_repo", "scan"), ("scan", "validate_findings"),
+                 ("validate_findings", "build_report"),
+                 ("build_report", "validate_report"), ("decide_pr", "publish")]:  # fmt: skip
+        g.add_conditional_edges(a, ok_or_fail(b), [b, "fail"])
+    g.add_conditional_edges("validate_report", route_after_report_check,
+                            ["decide_pr", "publish", "build_report", "fail"])  # fmt: skip
+    g.add_conditional_edges("publish", route_after_publish, ["human_review", "fail", END])
+    g.add_edge("human_review", END)
+    g.add_edge("fail", END)
+    return g.compile(checkpointer=checkpointer)

@@ -1,0 +1,13 @@
+id,file_path,start_line,end_line,category,severity,cwe
+GT-01,app/db.py,10,11,vulnerability,critical,CWE-89
+GT-02,app/db.py,16,16,vulnerability,critical,CWE-89
+GT-03,app/utils.py,8,8,vulnerability,critical,CWE-78
+GT-04,app/utils.py,12,12,vulnerability,critical,CWE-78
+GT-05,app/utils.py,16,16,vulnerability,critical,CWE-502
+GT-06,app/utils.py,20,20,vulnerability,major,CWE-327
+GT-07,app/config.py,2,2,vulnerability,critical,CWE-798
+GT-08,requirements.txt,2,2,vulnerability,major,
+GT-09,app/service.py,6,7,bug,major,CWE-193
+GT-10,app/service.py,12,13,bug,minor,CWE-772
+GT-11,app/service.py,19,20,code_smell,minor,CWE-396
+GT-12,requirements.txt,1,1,vulnerability,major,

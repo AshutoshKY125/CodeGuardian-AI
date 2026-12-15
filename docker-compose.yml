@@ -1,0 +1,94 @@
+# CodeGuardian AI - local multi-service stack (Phase 9).
+#   docker compose up --build        then  http://localhost:8080/docs (ORCHESTRATOR_HOST_PORT)
+# Secrets and Azure endpoints come from .env (az login does not work inside containers, so local
+# Compose runs use the optional keys in .env; Azure uses managed identity). Ports bind to 127.0.0.1.
+# The GitHub App key file (GITHUB_PRIVATE_KEY_PATH in .env) is mounted read-only into repo-mcp and
+# github-mcp only.
+
+x-common: &common
+  env_file: .env
+  restart: unless-stopped
+  networks: [codeguardian]
+
+x-agent-env: &agent-env
+  AGENT_TRANSPORT: a2a
+  CG_WORK_ROOT: /work
+  REPO_MCP_URL: http://repo-mcp:8000/mcp
+  ANALYSIS_MCP_URL: http://analysis-mcp:8000/mcp
+  GITHUB_MCP_URL: http://github-mcp:8000/mcp
+  SCANNER_A2A_URL: http://scanner-agent:8000
+  VALIDATOR_A2A_URL: http://validator-agent:8000
+  REPORT_A2A_URL: http://report-agent:8000
+  REPORT_VALIDATOR_A2A_URL: http://report-validator-agent:8000
+  PRGATE_A2A_URL: http://pr-gate-agent:8000
+  MCP_HOST: 0.0.0.0
+  PORT: "8000"
+
+services:
+  repo-mcp:
+    <<: *common
+    build: { context: ., args: { APP: "-m mcp_servers.repo_mcp.server" } }
+    environment: { <<: *agent-env, GITHUB_PRIVATE_KEY_PATH: /run/secrets/github-app.pem }
+    volumes: [work:/work, "${GITHUB_PRIVATE_KEY_PATH:-./.no-key}:/run/secrets/github-app.pem:ro"]
+    ports: ["127.0.0.1:8101:8000"]
+
+  analysis-mcp:
+    <<: *common
+    build: { context: ., dockerfile: mcp_servers/analysis_mcp/Dockerfile }
+    environment: *agent-env
+    volumes: [work:/work:ro]
+    ports: ["127.0.0.1:8102:8000"]
+
+  github-mcp:
+    <<: *common
+    build: { context: ., args: { APP: "-m mcp_servers.github_mcp.server" } }
+    environment: { <<: *agent-env, GITHUB_PRIVATE_KEY_PATH: /run/secrets/github-app.pem }
+    volumes: ["${GITHUB_PRIVATE_KEY_PATH:-./.no-key}:/run/secrets/github-app.pem:ro"]
+    ports: ["127.0.0.1:8103:8000"]
+
+  scanner-agent:
+    <<: *common
+    build: { context: ., args: { APP: "services.scanner_agent.main:app" } }
+    environment: { <<: *agent-env, A2A_PUBLIC_URL: http://scanner-agent:8000 }
+    ports: ["127.0.0.1:8201:8000"]
+    depends_on: [repo-mcp, analysis-mcp]
+
+  validator-agent:
+    <<: *common
+    build: { context: ., args: { APP: "services.validator_agent.main:app" } }
+    environment: { <<: *agent-env, A2A_PUBLIC_URL: http://validator-agent:8000 }
+    ports: ["127.0.0.1:8202:8000"]
+    depends_on: [repo-mcp]
+
+  report-agent:
+    <<: *common
+    build: { context: ., args: { APP: "services.report_agent.main:app" } }
+    environment: { <<: *agent-env, A2A_PUBLIC_URL: http://report-agent:8000 }
+    ports: ["127.0.0.1:8203:8000"]
+
+  report-validator-agent:
+    <<: *common
+    build: { context: ., args: { APP: "services.report_validator_agent.main:app" } }
+    environment: { <<: *agent-env, A2A_PUBLIC_URL: http://report-validator-agent:8000 }
+    ports: ["127.0.0.1:8204:8000"]
+    depends_on: [repo-mcp]
+
+  pr-gate-agent:
+    <<: *common
+    build: { context: ., args: { APP: "services.pr_gate_agent.main:app" } }
+    environment: { <<: *agent-env, A2A_PUBLIC_URL: http://pr-gate-agent:8000 }
+    ports: ["127.0.0.1:8205:8000"]
+    depends_on: [github-mcp]
+
+  orchestrator:
+    <<: *common
+    build: { context: ., args: { APP: "services.orchestrator.main:app" } }
+    environment: *agent-env
+    ports: ["127.0.0.1:${ORCHESTRATOR_HOST_PORT:-8080}:8000"]   # 8000 is often taken locally
+    depends_on: [repo-mcp, scanner-agent, validator-agent, report-agent, report-validator-agent, pr-gate-agent]
+
+volumes:
+  work: {}
+
+networks:
+  codeguardian: {}

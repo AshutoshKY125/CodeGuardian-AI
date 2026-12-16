@@ -58,14 +58,18 @@ Without Docker, start the services with `uvicorn` / `python -m` (see `docker-com
 
 ### Monitoring (Phase 13+)
 
-`docker compose up -d` also starts the monitoring stack. Every service exports OpenTelemetry traces and metrics to an OTel Collector, which sends traces to Tempo and metrics to Prometheus.
+`docker compose up -d` also starts the monitoring stack:
+- Every service exports OpenTelemetry traces and metrics to an OTel Collector, which sends traces to Tempo and metrics to Prometheus.
+- Every container writes one JSON log line per event (`trace_id` and `scan_id` on each), and Grafana Alloy ships the lines to Loki.
 
 | What | URL |
 |---|---|
 | Grafana | http://localhost:3001: user `admin`, password `GRAFANA_ADMIN_PASSWORD` in `.env`. Explore → Tempo → TraceQL `{ name = "scan.run" }` |
 | Prometheus | http://localhost:9090: for example `sum by (mode,status) (increase(cg_scans_total[1h]))` |
+| Logs | Grafana → Explore → Loki: `{container=~".+"} \| scan_id="scan-..."` for one scan; **Open trace** on any line |
+| Query pack | [monitoring/queries/queries.yaml](monitoring/queries/queries.yaml); run `python monitoring/queries/check_queries.py` to check it |
 
-Configuration lives in [monitoring/](monitoring/). The guide is [study/v11_monitoring](study/v11_monitoring/phase13_skill1_otel_prometheus_tempo_grafana.md).
+Configuration lives in [monitoring/](monitoring/). The guides are in [study/v11_monitoring](study/v11_monitoring/).
 
 ### Daily start (the shared subscription deletes our Azure resources every night)
 

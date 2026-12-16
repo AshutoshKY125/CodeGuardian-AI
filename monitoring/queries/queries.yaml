@@ -1,0 +1,77 @@
+# CodeGuardian query pack (Phase 14). Spec 7.10's six KQL reference queries rewritten for
+# Prometheus (PromQL) and Loki (LogQL), plus three of our own. Phase 16 dashboards reuse these.
+# Placeholders: $scan_id, $container. Check them all against the live stack:
+#   python monitoring/queries/check_queries.py [--scan-id scan-xxxx]
+queries:
+  # ---- spec 7.10 reference queries -----------------------------------------------------------
+  - id: q1_scan_duration
+    title: Scan duration over time (avg and p95, ms)
+    datasource: prometheus
+    spec: "7.10 #1 (AppMetrics cg.scan.duration_ms)"
+    expr: |
+      sum by (mode) (rate(cg_scan_duration_ms_sum[15m])) / sum by (mode) (rate(cg_scan_duration_ms_count[15m]))
+    extra: |
+      histogram_quantile(0.95, sum by (le, mode) (rate(cg_scan_duration_ms_bucket[15m])))
+
+  - id: q2_failure_rate_per_service
+    title: Failure rate per service (server spans, last 15 min)
+    datasource: prometheus
+    spec: "7.10 #2 (AppRequests failure rate by AppRoleName)"
+    # `or ... * 0` gives 0 (not "no data") for services with no errors in the window.
+    expr: |
+      (sum by (service) (rate(traces_spanmetrics_calls_total{span_kind="SPAN_KIND_SERVER", status_code="STATUS_CODE_ERROR"}[15m]))
+        or sum by (service) (rate(traces_spanmetrics_calls_total{span_kind="SPAN_KIND_SERVER"}[15m])) * 0)
+      / sum by (service) (rate(traces_spanmetrics_calls_total{span_kind="SPAN_KIND_SERVER"}[15m]))
+
+  - id: q3_top_exceptions
+    title: Top exceptions in the last 24 hours
+    datasource: loki
+    spec: "7.10 #3 (AppExceptions by type and role)"
+    expr: |
+      topk(10, sum by (service, exception_type) (count_over_time({container=~".+"} | json | exception_type != "" [24h])))
+
+  - id: q4_one_scan
+    title: Everything that happened in one scan (all services, in order)
+    datasource: loki
+    spec: "7.10 #4 (AppTraces where scan_id == ...)"
+    expr: |
+      {container=~".+"} | scan_id="$scan_id" | json | line_format "{{.service}} {{.level}} {{.event}} {{.step}}{{.tool}} {{.duration_ms}}"
+
+  - id: q5_container_errors
+    title: Console errors of one container
+    datasource: loki
+    spec: "7.10 #5 (ContainerAppConsoleLogs_CL has ERROR)"
+    expr: |
+      {container="$container", level=~"ERROR|CRITICAL"}
+
+  - id: q6_tokens_per_day
+    title: Tokens by deployment per day
+    datasource: prometheus
+    spec: "7.10 #6 (AppMetrics cg.llm.tokens by deployment)"
+    expr: |
+      sum by (deployment, kind) (increase(cg_llm_tokens[1d]))
+
+  # ---- our own ----------------------------------------------------------------------------------
+  - id: q7_slowest_steps
+    title: Slowest agent steps (p95 ms, last hour)
+    datasource: prometheus
+    expr: |
+      topk(5, histogram_quantile(0.95, sum by (le, agent, step) (rate(cg_step_duration_ms_bucket[1h]))))
+
+  - id: q8_tool_errors
+    title: Most frequent tool errors (last 24 hours)
+    datasource: loki
+    expr: |
+      topk(5, sum by (tool) (count_over_time({container=~".+"} | json | event="tool.call" and status="error" [24h])))
+
+  - id: q9_scans_per_repository
+    title: Scans per repository and outcome (last 24 hours)
+    datasource: loki
+    expr: |
+      sum by (repository, status) (count_over_time({service="orchestrator"} | json | event=~"scan.completed|scan.failed" [24h]))
+
+  - id: q10_failed_scans
+    title: Failed scans with their trace (investigation start point)
+    datasource: loki
+    expr: |
+      {service="orchestrator"} | json | event="scan.failed" | line_format "{{.scan_id}} {{.repository}} {{.status}} trace={{.trace_id}}"

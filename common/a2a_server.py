@@ -10,7 +10,9 @@ and Compose); Phase 12 replaces this with Entra ID tokens. The agent card stays 
 from __future__ import annotations
 
 import hmac
+import logging
 import os
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
@@ -40,7 +42,7 @@ from google.protobuf.json_format import MessageToDict
 from pydantic import BaseModel, ValidationError
 
 from common.config import get_settings
-from common.logging import get_logger, scan_id_var, setup_logging
+from common.logging import get_logger, log_event, scan_id_var, setup_logging
 
 JSON = "application/json"
 RPC_PATH = "/a2a/jsonrpc"
@@ -160,8 +162,18 @@ class SkillExecutor(AgentExecutor):
                 with (span(SKILL_SPAN.get(skill_id, f"agent.{skill_id}"), scan_id=meta.get("scan_id"),
                            skill=skill_id, agent=service_name()) as sp,
                       timed(step_duration_ms, agent=service_name(), step=skill_id)):  # fmt: skip
-                    result = await skill.fn(payload)
+                    t0 = time.perf_counter()
+                    try:
+                        result = await skill.fn(payload)
+                    except Exception as exc:
+                        log_event(self.log, "agent.step.failed", logging.ERROR, agent=service_name(),
+                                  step=skill_id, duration_ms=round((time.perf_counter() - t0) * 1000),
+                                  error_code=type(exc).__name__)  # fmt: skip
+                        raise
                     set_attrs(sp, **_result_attrs(result))
+                    log_event(self.log, "agent.step.completed", agent=service_name(), step=skill_id,
+                              duration_ms=round((time.perf_counter() - t0) * 1000), status="ok",
+                              **_result_attrs(result))  # fmt: skip
             except InputRejected as exc:
                 await updater.reject(updater.new_agent_message([Part(text=str(exc)[:300])]))
                 return
@@ -182,7 +194,7 @@ class SkillExecutor(AgentExecutor):
 
 
 def build_a2a_app(name: str, description: str, skills: dict[str, Skill], version: str = "0.9.0") -> FastAPI:
-    setup_logging(get_settings().log_level)
+    setup_logging(get_settings().log_level, name)
     from common.telemetry import init_telemetry
 
     card = build_card(name, description, skills, version)

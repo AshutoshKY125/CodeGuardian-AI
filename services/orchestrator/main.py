@@ -26,7 +26,7 @@ from langgraph.types import Command
 from pydantic import BaseModel, Field, HttpUrl
 
 from common.config import get_settings
-from common.logging import get_logger, setup_logging
+from common.logging import get_logger, scan_id_var, setup_logging
 from common.storage import get_store
 from common.telemetry import feedback_total, root_span, setup_telemetry, span
 from services.orchestrator.graph import build_graph
@@ -37,7 +37,7 @@ ACCEPTED_RISK_MAX_DAYS = 180
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    setup_logging(get_settings().log_level)
+    setup_logging(get_settings().log_level, "orchestrator")
     # InMemorySaver: runs survive only while the process lives. Swap for a durable saver
     # (SQLite / Postgres / Cosmos) before relying on overrides across restarts.
     app.state.graph = build_graph(checkpointer=InMemorySaver())
@@ -130,11 +130,19 @@ async def _run(scan_id: str, state: dict | Command, nested: bool = False) -> Non
     resume = isinstance(state, Command)
     attrs = {} if resume else {"repository": state.get("repo"), "mode": state.get("mode"),
                                "ref": state.get("ref"), "pr_number": state.get("pr_number")}  # fmt: skip
-    with (span if nested else root_span)("scan.override" if resume else "scan.run", scan_id=scan_id, **attrs):
-        try:
-            await app.state.graph.ainvoke(state, _config(scan_id))
-        except Exception:  # the graph already fails closed; this is a last-resort log
-            log.exception("graph run %s crashed", scan_id)
+    # Set scan_id for the whole run: LangGraph runs each node in a copy of this context, so every
+    # node (including the unguarded `fail` and `human_review`) logs with it.
+    token = scan_id_var.set(scan_id)
+    try:
+        with (span if nested else root_span)(
+            "scan.override" if resume else "scan.run", scan_id=scan_id, **attrs
+        ):
+            try:
+                await app.state.graph.ainvoke(state, _config(scan_id))
+            except Exception:  # the graph already fails closed; this is a last-resort log
+                log.exception("graph run %s crashed", scan_id)
+    finally:
+        scan_id_var.reset(token)
 
 
 @app.get("/health")

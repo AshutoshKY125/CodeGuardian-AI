@@ -6,6 +6,7 @@ counts, status; never prompt text) and the cg.llm.tokens / latency / errors metr
 
 from __future__ import annotations
 
+import logging
 import time
 from typing import Any
 from uuid import UUID
@@ -56,6 +57,11 @@ class LLMTelemetry(BaseCallbackHandler):
         if sp is not None:
             set_attrs(sp, tokens_in=usage[0], tokens_out=usage[1], status="ok")
             sp.end()
+        from common.logging import get_logger, log_event
+
+        log_event(get_logger("llm"), "llm.call", deployment=self.deployment, agent=service_name(),
+                  tokens_in=usage[0], tokens_out=usage[1], status="ok",
+                  duration_ms=round((time.perf_counter() - t0) * 1000))  # fmt: skip
 
     def on_llm_error(self, error: BaseException, *, run_id: UUID, **kw: Any) -> None:
         from opentelemetry.trace import StatusCode
@@ -64,6 +70,11 @@ class LLMTelemetry(BaseCallbackHandler):
 
         code = _error_code(error)
         llm_errors.add(1, {"code": code, "deployment": self.deployment})
+        from common.logging import get_logger, log_event
+
+        log_event(get_logger("llm"), "llm.call", logging.WARNING, deployment=self.deployment, status="error",
+                  error_code={"429": "LLM_RATE_LIMIT", "timeout": "LLM_TIMEOUT",
+                              "content_filter": "LLM_CONTENT_FILTER"}.get(code, "LLM_ERROR"))  # fmt: skip
         sp, _ = self._open.pop(run_id, (None, 0.0))
         if sp is not None:
             set_attrs(sp, status="error", error_code=code)

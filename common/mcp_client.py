@@ -4,12 +4,17 @@
 from __future__ import annotations
 
 import json
+import logging
 import time
 from typing import Any
 from urllib.parse import urlparse
 
 from mcp import ClientSession
 from mcp.client.streamable_http import streamablehttp_client
+
+from common.logging import get_logger, log_event
+
+log = get_logger("mcp.client")
 
 
 class MCPToolError(RuntimeError):
@@ -34,6 +39,8 @@ async def call_tool(url: str, name: str, args: dict[str, Any], timeout: float = 
             sp.set_attributes({"cg.status": status, "cg.duration_ms": round(ms)})
             tool_calls.add(1, {"tool": name, "status": status})
             tool_duration_ms.record(ms, {"tool": name})
+            log_event(log, "tool.call", logging.INFO if status == "ok" else logging.WARNING,
+                      tool=name, mcp_server=server, status=status, duration_ms=round(ms))  # fmt: skip
     if result.isError:
         raise MCPToolError(f"{name}: {_text(result)[:500]}")
     if result.structuredContent is not None:

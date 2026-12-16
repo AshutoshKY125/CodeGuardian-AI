@@ -109,6 +109,27 @@ Verified after bootstrap:
 
 The wipe loses Cosmos memory (all findings show as *new* the next day) and Blob reports.
 
+## v1.1 Phase 14: structured logging and Loki (16 Dec 2026), done
+
+**Schema (spec 7.4):** `common/logging.py` writes one JSON object per line: `ts` (UTC), `level`, `service`, `event`, `trace_id`, `span_id`, `scan_id`, plus fields such as `agent`, `step`, `tool`, `duration_ms`, `tokens_in`/`tokens_out`, `status`, `error_code`, `exception_type`. A `ContextFilter` adds the context automatically. Fields are masked and deny-listed, sharing one definition with the span attributes. Uvicorn and MCP logs are routed through the same JSON handler, and probe and httpx noise is dropped.
+
+**Events:** `step.*`, `agent.step.*`, `tool.call`, `llm.call`, `scan.completed`/`scan.failed`, `webhook.rejected`.
+
+**Pipeline:** stdout → Grafana Alloy (this Compose project only) → Loki 3.4 (30-day retention). `level` and `service` are labels; `trace_id`, `scan_id` and `event` are structured metadata. Grafana links log → trace (derived field) and span → logs (`tracesToLogsV2`).
+
+**Query pack:** `monitoring/queries/queries.yaml` holds the spec's 6 reference queries in PromQL/LogQL plus 4 of our own. All 11 pass `check_queries.py` against the live stack.
+
+**Verified live:**
+- A full scan produced 186 log lines across 5 services, all with one `trace_id` and none missing it.
+- Failure drill (validator stopped): the failed scan was found with q10, and its timeline rebuilt with q4: retries, then `step.failed AgentCallError`, then `scan.failed`. The trace shows `httpx.ConnectError`.
+- From that span, Grafana found 202 log lines.
+
+**Found and fixed:**
+- **`scan.failed` had no `scan_id`.** LangGraph runs nodes in copied contexts, so it is now set once around the whole run in `main._run`. The regression test fails without the fix.
+- **q2 returned no data when there were no errors.** It now uses `or ... * 0`.
+
+**Tests:** 65 pass (7 new).
+
 ## v1.1 Phase 13: telemetry foundation (16 Dec 2026), done
 
 **Pipeline:** OpenTelemetry SDK (OTLP/HTTP) → OTel Collector → Prometheus (metrics) + Tempo (traces, service graph) → Grafana on :3001, all in `docker-compose.yml`. Configuration is in `monitoring/`, provisioned as code.

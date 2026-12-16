@@ -10,6 +10,7 @@ Agents are called in-process here; Phase 9 swaps these calls for A2A clients.
 
 from __future__ import annotations
 
+import logging
 import operator
 import time
 from typing import Annotated, Any, TypedDict
@@ -19,7 +20,7 @@ from langgraph.types import interrupt
 
 from common.config import get_settings
 from common.contracts import BuildInput, GateInput, ReportCheckInput, ScanInput, ValidateInput
-from common.logging import get_logger, scan_id_var
+from common.logging import get_logger, log_event, scan_id_var
 from common.memory import active_suppressions, diff_findings, split_suppressed
 from common.models import Finding
 from common.report import Report
@@ -75,19 +76,31 @@ def guarded(name: str, fn):
         node_span = span(
             f"workflow.node.{name}", node=name, scan_id=state.get("scan_id"), retry_count=retries
         )
+        t0 = time.perf_counter()
+
+        def ms() -> int:
+            return round((time.perf_counter() - t0) * 1000)
+
         with node_span as sp, timed(step_duration_ms, agent="orchestrator", step=name):
+            log_event(log, "step.started", agent="orchestrator", step=name)
             if time.time() > state.get("deadline", float("inf")):
                 set_attrs(sp, error_code="SCAN_TIMEOUT")
+                log_event(log, "step.failed", logging.ERROR, agent="orchestrator", step=name,
+                          error_code="SCAN_TIMEOUT", duration_ms=0)  # fmt: skip
                 return {"errors": [f"{name}: global time budget exceeded"]}
             try:
                 out = await fn(state)
             except Exception as exc:
-                log.exception("node %s failed", name)
                 sp.record_exception(exc)
                 set_attrs(sp, status="error")
+                log.exception("step.failed", extra={"ctx": {"agent": "orchestrator", "step": name,
+                              "duration_ms": ms(), "error_code": type(exc).__name__}})  # fmt: skip
                 return {"errors": [f"{name}: {type(exc).__name__}: {str(exc)[:300]}"]}
-            if out.get("errors"):
+            status = "error" if out.get("errors") else "ok"
+            if status == "error":
                 set_attrs(sp, status="error")
+            log_event(log, "step.completed", logging.WARNING if status == "error" else logging.INFO,
+                      agent="orchestrator", step=name, status=status, duration_ms=ms())  # fmt: skip
             return out
 
     return node
@@ -282,8 +295,16 @@ def _save_run(s: dict, status: str, blobs: dict, *, fail_closed: bool = False, o
         if mode == "pr":
             record_decision((s.get("decision") or {}).get("decision"), fail_closed=fail_closed)
             pr_time_to_decision_ms.record(elapsed * 1000)
-    set_attrs(status=status, decision=(s.get("decision") or {}).get("decision"),
-              findings_count=len(s.get("validated_findings", [])))  # fmt: skip
+    decision = (s.get("decision") or {}).get("decision")
+    set_attrs(status=status, decision=decision, findings_count=len(s.get("validated_findings", [])))
+    if final or override:
+        failed = status in ("failed", "timeout")
+        event, level = ("scan.failed", logging.ERROR) if failed else ("scan.completed", logging.INFO)
+        log_event(log, event, level,
+                  repository=s.get("repo"), mode=mode, status=status, decision=decision,
+                  override=override, pr_number=s.get("pr_number"), duration_ms=round(elapsed * 1000),
+                  findings_count=len(s.get("validated_findings", [])),
+                  error_count=len(s.get("errors") or []))  # fmt: skip
     run = {
         "scan_id": s["scan_id"], "mode": s.get("mode"), "ref": s.get("ref"),
         "status": "failed" if status == "timeout" else status,

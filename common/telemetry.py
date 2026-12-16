@@ -22,7 +22,6 @@ OTEL_EXPORTER_OTLP_ENDPOINT is set, so unit tests and scripts emit nothing.
 from __future__ import annotations
 
 import os
-import re
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -33,7 +32,7 @@ from opentelemetry import metrics, trace
 from opentelemetry.trace import Link, Span
 
 from common.config import get_settings
-from common.logging import get_logger, mask_secrets
+from common.logging import FORBIDDEN_KEY, get_logger, mask_secrets, set_service
 
 log = get_logger("telemetry")
 _enabled = False
@@ -81,6 +80,7 @@ def setup_telemetry(service: str, app: Any = None) -> bool:
     """Configure tracing + metrics export for this process. Safe to call more than once."""
     global _enabled, _service
     _service = service
+    set_service(service)  # log lines carry the same service name as spans
     endpoint = get_settings().otel_exporter_otlp_endpoint.rstrip("/")
     if not _enabled and endpoint:
         try:
@@ -143,12 +143,7 @@ def _not_found_is_not_error(sp: Span, _request: Any, response: Any) -> None:
 
 
 # ---------------------------------------------------------------- spans
-# Keys whose values would be code, prompts or secrets. `error_code`, `tokens_in` etc. stay allowed.
-_FORBIDDEN_KEY = re.compile(
-    r"prompt|completion|snippet|evidence|secret|password"
-    r"|^(code|source|source_code|content|text|body)$|(^|_)key$",
-    re.IGNORECASE,
-)
+_FORBIDDEN_KEY = FORBIDDEN_KEY  # same deny-list as log fields (common/logging.py)
 _MAX_ATTR = 200
 
 
@@ -265,11 +260,11 @@ def run_mcp_server(mcp: Any, service: str) -> None:
 
     from common.logging import setup_logging
 
-    setup_logging(get_settings().log_level)
+    setup_logging(get_settings().log_level, service)
     setup_telemetry(service)
     app = mcp.streamable_http_app()
     if _enabled:
         from opentelemetry.instrumentation.asgi import OpenTelemetryMiddleware
 
         app = OpenTelemetryMiddleware(app, excluded_urls="health,ready", exclude_spans=["receive", "send"])
-    uvicorn.run(app, host=mcp.settings.host, port=mcp.settings.port, log_level="warning")
+    uvicorn.run(app, host=mcp.settings.host, port=mcp.settings.port, log_config=None)  # keep JSON logging

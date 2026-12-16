@@ -1,4 +1,6 @@
-# Grafana datasources, provisioned as code (Phase 13). UIDs are referenced by dashboards and alerts.
+# Grafana datasources, provisioned as code (Phases 13-14). UIDs are referenced by dashboards and alerts.
+# Correlations: log line -> trace (Loki derived field), span -> its logs (Tempo tracesToLogsV2),
+# latency point -> trace (Prometheus exemplars). `$$` escapes `$` in provisioning files.
 apiVersion: 1
 datasources:
   - name: Prometheus
@@ -11,6 +13,7 @@ datasources:
       timeInterval: 10s
       exemplarTraceIdDestinations:
         - { name: trace_id, datasourceUid: tempo }
+
   - name: Tempo
     uid: tempo
     type: tempo
@@ -21,3 +24,24 @@ datasources:
       nodeGraph: { enabled: true }
       search: { hide: false }
       tracesToMetrics: { datasourceUid: prometheus }
+      tracesToLogsV2:
+        datasourceUid: loki
+        spanStartTimeShift: "-2m"
+        spanEndTimeShift: "2m"
+        customQuery: true
+        query: '{container=~".+"} | trace_id="$${__trace.traceId}"'
+
+  - name: Loki
+    uid: loki
+    type: loki
+    access: proxy
+    url: http://loki:3100
+    jsonData:
+      maxLines: 1000
+      derivedFields:
+        - name: TraceID
+          matcherType: label            # structured metadata field set by Alloy
+          matcherRegex: trace_id
+          datasourceUid: tempo
+          url: "$${__value.raw}"
+          urlDisplayLabel: Open trace

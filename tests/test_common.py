@@ -30,7 +30,7 @@ def test_json_log_carries_scan_id():
     finally:
         scan_id_var.reset(token)
     assert payload["scan_id"] == "scan-123"
-    assert "1234zz" not in payload["msg"]
+    assert "1234zz" not in payload["event"]
 
 
 def test_blank_key_is_none(monkeypatch):
@@ -63,3 +63,30 @@ def test_fail_node_survives_store_outage(monkeypatch):
     monkeypatch.setattr(graph, "get_store", lambda: DownStore())
     out = asyncio.run(graph.fail({"scan_id": "s1", "repo": "o/r", "mode": "full", "errors": ["scan: boom"]}))
     assert out["status"] == "failed" and out["decision"]["decision"] == "block"
+
+
+def test_run_sets_scan_id_for_every_node(monkeypatch, caplog):
+    """Regression (Phase 14 drill): scan.failed must carry scan_id so a failed run can be found in Loki.
+    LangGraph runs nodes in copied contexts, so main._run must set scan_id around the whole graph."""
+    import asyncio
+    import logging
+
+    from common.logging import ContextFilter
+    from services.orchestrator import graph, main
+
+    class Store:
+        def save_run(self, *a, **k):
+            pass
+
+    class FakeGraph:  # runs the real fail node in a separate task, as LangGraph does
+        async def ainvoke(self, state, config):
+            await asyncio.create_task(graph.fail(state))
+
+    monkeypatch.setattr(graph, "get_store", lambda: Store())
+    monkeypatch.setattr(main.app.state, "graph", FakeGraph(), raising=False)
+    caplog.handler.addFilter(ContextFilter())  # as the real stdout handler does
+    state = {"scan_id": "scan-77", "repo": "o/r", "mode": "full", "errors": ["validate_findings: down"]}
+    with caplog.at_level(logging.INFO):
+        asyncio.run(main._run("scan-77", state))
+    rec = next(r for r in caplog.records if r.getMessage() == "scan.failed")
+    assert rec.scan_id == "scan-77"

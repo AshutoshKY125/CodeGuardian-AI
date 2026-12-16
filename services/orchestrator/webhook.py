@@ -7,13 +7,14 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import logging
 import time
 from collections import OrderedDict
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, status
 
 from common.config import get_settings
-from common.logging import get_logger
+from common.logging import get_logger, log_event
 from common.mcp_client import call_tool
 from common.telemetry import root_span, set_attrs, webhook_events
 
@@ -49,7 +50,8 @@ async def github_webhook(request: Request, background: BackgroundTasks) -> dict:
     known = event if event in ("pull_request", "ping") else "other"  # low-cardinality label
     if not verify_signature(secret, body, request.headers.get("X-Hub-Signature-256")):
         webhook_events.add(1, {"event": known, "outcome": "bad_signature"})  # attack signal (alert 7.7)
-        log.warning("webhook rejected: bad signature")
+        log_event(log, "webhook.rejected", logging.WARNING, error_code="WEBHOOK_BAD_SIGNATURE",
+                  delivery_id=request.headers.get("X-GitHub-Delivery", "")[:64])  # fmt: skip
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "bad signature")
     delivery = request.headers.get("X-GitHub-Delivery", "")
     if event == "ping":

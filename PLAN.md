@@ -133,7 +133,7 @@ The whole monitoring stack runs in `docker-compose.monitoring.yml` next to the a
 1. ✅ Phase 13: OTel → Collector → Prometheus + Tempo, and the monitoring compose file with Grafana (done 16 Dec).
 2. ✅ Phase 14: logs → Alloy → Loki (done 16 Dec).
 3. ✅ Phase 15: error taxonomy, retries, `/ready`, blackbox (done 16 Dec).
-4. Phase 16: five dashboards.
+4. ✅ Phase 16: five dashboards (done 16 Dec).
 5. Phase 17: alerts, SLOs, runbook, drill.
 6. Phase 18: hardening and evaluation re-run.
 7. Phase 19: presentation and demo update.

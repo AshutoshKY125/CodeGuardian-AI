@@ -121,12 +121,28 @@ class _DropProbes(logging.Filter):
         return not ("/health" in msg or "/ready" in msg)
 
 
+class _DropBenignDisconnects(logging.Filter):
+    """The MCP SDK logs ERROR "Error in standalone SSE writer" (anyio ClosedResourceError) every time a
+    client closes its session normally - i.e. after every tool call. Found in Phase 16: 550 such lines
+    in 3 hours buried real errors and would trip the error-log alert. Real MCP failures still surface
+    through tool.call logs, spans and cg_errors_total on the calling side."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        exc = record.exc_info[1] if record.exc_info else None
+        return not (
+            record.name.startswith("mcp.server.streamable_http")
+            and exc is not None
+            and type(exc).__name__ == "ClosedResourceError"
+        )
+
+
 def setup_logging(level: str = "INFO", service: str | None = None) -> None:
     if service:
         set_service(service)
     handler = logging.StreamHandler(sys.stdout)
     handler.setFormatter(JsonFormatter())
     handler.addFilter(ContextFilter())
+    handler.addFilter(_DropBenignDisconnects())
     root = logging.getLogger()
     root.handlers[:] = [handler]
     root.setLevel(level)

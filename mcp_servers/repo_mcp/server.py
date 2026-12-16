@@ -44,7 +44,10 @@ def clone_repo(repo_url: str, ref: str, scan_id: str) -> dict:
     )  # fmt: skip
     if run.returncode != 0:
         return {"error": "clone failed", "detail": run.stderr[-2000:]}
-    return {"repo": scan_id, "files": len(list_files(scan_id, "**/*"))}
+    # The commit actually checked out: a PR scan compares it with the PR head (fail closed on mismatch).
+    head = run_tool(["git", "-C", str(dest), "rev-parse", "HEAD"], cwd=WORK_ROOT, timeout=30)
+    commit = head.stdout.strip() if head.returncode == 0 else None
+    return {"repo": scan_id, "files": len(list_files(scan_id, "**/*")), "commit": commit}
 
 
 def _github_auth_args(repo_url: str) -> list[str]:

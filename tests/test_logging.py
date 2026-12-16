@@ -94,3 +94,23 @@ def test_setup_logging_routes_uvicorn_through_json():
         assert isinstance(logging.getLogger().handlers[0].formatter, cglog.JsonFormatter)
     finally:
         cglog.set_service("codeguardian")
+
+
+def test_benign_mcp_disconnect_errors_are_dropped():
+    """Phase 16: the MCP SDK logs an ERROR on every normal client disconnect; it must not reach Loki."""
+    import logging
+
+    from common.logging import _DropBenignDisconnects
+
+    class ClosedResourceError(Exception):
+        pass
+
+    def rec(name, exc):
+        r = logging.LogRecord(name, logging.ERROR, __file__, 1, "Error in standalone SSE writer", None, None)
+        r.exc_info = (type(exc), exc, None) if exc else None
+        return r
+
+    f = _DropBenignDisconnects()
+    assert not f.filter(rec("mcp.server.streamable_http", ClosedResourceError()))
+    assert f.filter(rec("mcp.server.streamable_http", ValueError("real")))  # real errors still logged
+    assert f.filter(rec("orchestrator", ClosedResourceError()))

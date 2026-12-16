@@ -21,6 +21,10 @@ compactor:
     block_retention: 720h        # 30 days, same as logs and metrics
 
 metrics_generator:
+  processor:
+    span_metrics:
+      # Phase 16: status codes per service (Platform Health "ingress status codes").
+      dimensions: [http.status_code, http.response.status_code]
   registry:
     external_labels: { source: tempo }
   storage:

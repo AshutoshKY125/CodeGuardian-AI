@@ -6,3 +6,4 @@ pre-commit>=4.0
 bandit>=1.8
 pip-audit>=2.7
 semgrep>=1.100
+playwright>=1.49   # Phase 16 dashboard screenshots (uses the installed Chrome)

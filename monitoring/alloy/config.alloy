@@ -30,10 +30,12 @@ loki.source.docker "containers" {
 loki.process "json" {
   // Lines that are not JSON (Grafana, Tempo, ...) pass through unchanged with only `container`.
   stage.json {
-    expressions = { level = "level", service = "service", event = "event", trace_id = "trace_id", scan_id = "scan_id", ts = "ts" }
+    expressions = { level = "level", service = "service", event = "event", trace_id = "trace_id", scan_id = "scan_id", ts = "ts", repository = "repository" }
   }
+  // `repository` (Phase 16): bounded by the repos the GitHub App is installed on, and only on the
+  // orchestrator's run events; it feeds the dashboards' Repository dropdown (label_values).
   stage.labels {
-    values = { level = "", service = "" }
+    values = { level = "", service = "", repository = "" }
   }
   stage.structured_metadata {
     values = { trace_id = "", scan_id = "", event = "" }

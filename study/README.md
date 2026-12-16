@@ -113,7 +113,7 @@ Every guide has the same shape: *why it exists → Level 1 foundations → Level
 - [ ] [Phase 13 · Telemetry with OpenTelemetry, Prometheus, Tempo and Grafana](v11_monitoring/phase13_skill1_otel_prometheus_tempo_grafana.md)
 - [ ] [Phase 14 · Structured logging with Loki and Grafana Alloy](v11_monitoring/phase14_skill1_structured_logging_loki.md)
 - [ ] [Phase 15 · Error tracking, retries and health probes](v11_monitoring/phase15_skill1_error_tracking.md)
-- [ ] Phase 16 · Grafana dashboards *(to come)*
+- [ ] [Phase 16 · Grafana dashboards as code](v11_monitoring/phase16_skill1_grafana_dashboards.md)
 - [ ] Phase 17 · Alerts, SLOs, incident response *(to come)*
 
 ### Phase 13: Observability, evaluation, security

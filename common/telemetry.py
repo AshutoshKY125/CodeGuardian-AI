@@ -125,6 +125,13 @@ def _prime_counters(service: str) -> None:
         for event in ("pull_request", "ping", "other"):
             for outcome in ("accepted", "bad_signature", "ignored", "duplicate"):
                 webhook_events.add(0, {"event": event, "outcome": outcome})
+        for result in ("approved", "defects"):  # Phase 16: a first rebuild was invisible on the dashboard
+            report_validation.add(0, {"result": result})
+        for kind in ("false_positive", "accepted_risk", "fixed"):
+            feedback_total.add(0, {"type": kind})
+    if service == "validator-agent":
+        for reason in ("not_real", "no_evidence", "mitigated"):
+            validator_rejected.add(0, {"reason": reason})
 
 
 def _configure(service: str, endpoint: str) -> None:

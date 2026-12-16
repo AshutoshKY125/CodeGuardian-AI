@@ -90,3 +90,65 @@ def test_run_sets_scan_id_for_every_node(monkeypatch, caplog):
         asyncio.run(main._run("scan-77", state))
     rec = next(r for r in caplog.records if r.getMessage() == "scan.failed")
     assert rec.scan_id == "scan-77"
+
+
+def test_blocking_store_calls_do_not_stall_the_event_loop(monkeypatch):
+    """Regression (Phase 16 load test): sync Cosmos/Blob calls inside async nodes froze the whole
+    orchestrator, so GET /scans/{id} of OTHER scans waited 5-13 s. They now run in worker threads."""
+    import asyncio
+    import time
+
+    from services.orchestrator import graph
+
+    class SlowStore:
+        def save_run(self, *a, **k):
+            time.sleep(0.5)  # a slow Cosmos write
+
+    monkeypatch.setattr(graph, "get_store", lambda: SlowStore())
+
+    async def main():
+        ticks = 0
+
+        async def heartbeat():
+            nonlocal ticks
+            while True:
+                await asyncio.sleep(0.05)
+                ticks += 1
+
+        hb = asyncio.create_task(heartbeat())
+        await graph.fail({"scan_id": "s1", "repo": "o/r", "mode": "full", "errors": ["scan: boom"]})
+        hb.cancel()
+        return ticks
+
+    assert asyncio.run(main()) >= 5  # the loop kept running during the 0.5 s write
+
+
+def test_files_with_findings_ranks_vulnerable_files_first():
+    from services.orchestrator.graph import _files_with_findings
+
+    fs = [
+        {"file_path": "a.py", "category": "code_smell"},
+        {"file_path": "a.py", "category": "code_smell"},
+        {"file_path": "b.py", "category": "vulnerability"},
+    ]
+    assert _files_with_findings(fs) == [("b.py", (1, 1)), ("a.py", (2, 0))]
+
+
+def test_pr_scan_fails_closed_when_checkout_is_not_the_pr_head(monkeypatch):
+    """Regression (Phase 16): a PR scan that cloned the wrong ref scanned other code and APPROVED."""
+    import asyncio
+
+    import common.mcp_client
+    from services.orchestrator import graph
+
+    async def clone(url, tool, args):
+        return {"repo": args["scan_id"], "files": 3, "commit": "a" * 40}
+
+    monkeypatch.setattr(common.mcp_client, "call_tool", clone)
+    pr = {"scan_id": "s1", "repo_url": "https://github.com/o/r", "ref": "main", "mode": "pr"}
+    bad = asyncio.run(graph.prepare_repo(pr | {"head_sha": "b" * 40}))
+    assert "[VALIDATION_FAILED]" in bad["errors"][0] and "not the PR head" in bad["errors"][0]
+    ok = asyncio.run(graph.prepare_repo(pr | {"head_sha": "a" * 40}))
+    assert ok == {"status": "running"}
+    full = asyncio.run(graph.prepare_repo(pr | {"mode": "full", "head_sha": None}))
+    assert full == {"status": "running"}

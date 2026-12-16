@@ -10,6 +10,7 @@ Agents are called in-process here; Phase 9 swaps these calls for A2A clients.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import operator
 import re
@@ -143,6 +144,14 @@ async def prepare_repo(s: ScanState) -> dict:
     if "error" in res:
         code = record_error(None, "orchestrator", ErrorCode.TOOL_ERROR)
         return {"errors": [node_error("prepare_repo", code, f"{res['error']} {res.get('detail', '')[:200]}")]}
+    # Gate rule: never approve code that was not scanned. A PR scan must have checked out exactly the PR
+    # head (a wrong ref, or a push after the webhook, would scan other code); otherwise fail closed.
+    # (Found in Phase 16: a PR scan of a file missing from the checkout found nothing and was APPROVED.)
+    if s.get("mode") == "pr" and s.get("head_sha") and res.get("commit") != s["head_sha"]:
+        code = record_error(None, "orchestrator", ErrorCode.VALIDATION_FAILED)
+        got = (res.get("commit") or "unknown")[:12]
+        detail = f"checked-out commit {got} is not the PR head {s['head_sha'][:12]} (ref {s['ref']})"
+        return {"errors": [node_error("prepare_repo", code, detail)]}
     return {"status": "running"}
 
 
@@ -154,7 +163,7 @@ async def scan(s: ScanState) -> dict:
 
 
 async def validate_findings(s: ScanState) -> dict:
-    suppressions = active_suppressions(get_store().list_feedback(s["repo"]))
+    suppressions = active_suppressions(await asyncio.to_thread(get_store().list_feedback, s["repo"]))
     inp = ValidateInput(repo=s["scan_id"], candidates=_f(s.get("candidate_findings", [])),
                         suppressed_fingerprints=sorted(suppressions))  # fmt: skip
     res = await agents.validate(inp, **_call(s))
@@ -172,11 +181,12 @@ async def build_report(s: ScanState) -> dict:
         prev = {i["finding"]["id"]: i["finding"]["fingerprint"] for i in _report_items(s)}
         flagged = {prev[d.split(" ")[0].rstrip(":")] for d in s.get("report_defects", [])
                    if d.split(" ")[0].rstrip(":") in prev}  # fmt: skip
-    statuses, _ = diff_findings(findings, get_store().previous_fingerprints(s["repo"]))
+    store = get_store()
+    previous = await asyncio.to_thread(store.previous_fingerprints, s["repo"])
+    statuses, _ = diff_findings(findings, previous)
     # "fixed" only for deterministic tool findings: LLM findings are not reproducible run to run
-    _, fixed = diff_findings(
-        findings, get_store().previous_fingerprints(s["repo"], deterministic_only=True), _suppressed_fps(s)
-    )
+    deterministic = await asyncio.to_thread(store.previous_fingerprints, s["repo"], deterministic_only=True)
+    _, fixed = diff_findings(findings, deterministic, _suppressed_fps(s))
     if s.get("mode") == "pr":
         fixed = []  # a PR scan only sees part of the repo: never mark findings fixed from it
     inp = BuildInput(
@@ -231,21 +241,24 @@ async def publish(s: ScanState) -> dict:
     from services.report_agent.builder import publish as upload
 
     report = Report.model_validate(s["report_draft"])
-    store = get_store()
-    statuses, fixed = diff_findings(
-        _f(s.get("validated_findings", [])),
-        store.previous_fingerprints(s["repo"], deterministic_only=True),
-        _suppressed_fps(s),
-    )
-    store.save_findings(s["repo"], s["scan_id"], _f(s.get("validated_findings", [])),
-                        fixed if s.get("mode") != "pr" else [])  # fmt: skip
-    blobs = (
-        upload(report) if get_settings().blob_account_url or get_settings().storage_connection_string else {}
-    )
+
+    def persist() -> dict:  # Cosmos + report rendering + Blob upload: blocking, so off the event loop
+        store = get_store()
+        _, fixed = diff_findings(
+            _f(s.get("validated_findings", [])),
+            store.previous_fingerprints(s["repo"], deterministic_only=True),
+            _suppressed_fps(s),
+        )
+        store.save_findings(s["repo"], s["scan_id"], _f(s.get("validated_findings", [])),
+                            fixed if s.get("mode") != "pr" else [])  # fmt: skip
+        st = get_settings()
+        return upload(report) if st.blob_account_url or st.storage_connection_string else {}
+
+    blobs = await asyncio.to_thread(persist)
     if s.get("mode") == "pr" and s.get("pr_number") and _github_configured():
         blobs["github"] = (await _publish_github(s, report, s["decision"])).model_dump()
     status = "awaiting_review" if s.get("decision", {}).get("decision") == "block" else "completed"
-    _save_run(s, status, blobs)
+    await asyncio.to_thread(_save_run, s, status, blobs)
     return {"published": blobs, "status": status}
 
 
@@ -265,9 +278,10 @@ async def human_review(s: ScanState) -> dict:
                 published["github"] = (await _publish_github(s, None, decision)).model_dump()
             except Exception as exc:  # the override is recorded even if GitHub is unreachable
                 published["github_error"] = str(exc)[:300]
-        _save_run(s | {"decision": decision, "override": override}, "completed", published, override=True)
+        await asyncio.to_thread(_save_run, s | {"decision": decision, "override": override}, "completed",
+                                published, override=True)  # fmt: skip
         return {"override": override, "decision": decision, "status": "completed", "published": published}
-    _save_run(s, "completed", s.get("published", {}), final=False)
+    await asyncio.to_thread(_save_run, s, "completed", s.get("published", {}), final=False)
     return {"status": "completed"}
 
 
@@ -303,8 +317,19 @@ async def fail(s: ScanState) -> dict:
         except Exception as exc:
             published["github_error"] = str(exc)[:300]
     timeout = first_error(s["errors"])[1] == ErrorCode.SCAN_TIMEOUT
-    _save_run(s | {"decision": decision}, "timeout" if timeout else "failed", published, fail_closed=True)
+    status = "timeout" if timeout else "failed"
+    await asyncio.to_thread(_save_run, s | {"decision": decision}, status, published, fail_closed=True)
     return {"decision": decision, "status": "failed", "published": published}
+
+
+def _files_with_findings(findings: list[dict], top: int = 10) -> list[tuple[str, tuple[int, int]]]:
+    """(file_path, (findings, vulnerabilities)) for the files with the most findings."""
+    per: dict[str, list[int]] = {}
+    for f in findings:
+        c = per.setdefault(str(f.get("file_path")), [0, 0])
+        c[0] += 1
+        c[1] += str(f.get("category")) == "vulnerability"
+    return sorted(((p, (n, v)) for p, (n, v) in per.items()), key=lambda x: (-x[1][1], -x[1][0], x[0]))[:top]
 
 
 def _save_run(s: dict, status: str, blobs: dict, *, fail_closed: bool = False, override: bool = False,
@@ -335,6 +360,8 @@ def _save_run(s: dict, status: str, blobs: dict, *, fail_closed: bool = False, o
     decision = (s.get("decision") or {}).get("decision")
     set_attrs(status=status, decision=decision, findings_count=len(s.get("validated_findings", [])),
               complete=complete)  # fmt: skip
+    changes = (s.get("report_draft") or {}).get("change_counts") or {}
+    ovr = s.get("override") or {}
     if final or override:
         failed = status in ("failed", "timeout")
         event = "scan.failed" if failed else "scan.completed"
@@ -344,7 +371,14 @@ def _save_run(s: dict, status: str, blobs: dict, *, fail_closed: bool = False, o
                   override=override, pr_number=s.get("pr_number"), duration_ms=round(elapsed * 1000),
                   findings_count=len(s.get("validated_findings", [])),
                   error_count=len(s.get("errors") or []), error_code=error_code,
-                  failed_step=failed_step)  # fmt: skip
+                  failed_step=failed_step, build_count=s.get("build_count", 0),
+                  new_findings=changes.get("new"), fixed_findings=changes.get("fixed"),
+                  override_user=ovr.get("user"), override_reason=(ovr.get("reason") or "")[:200] or None,
+                  )  # fmt: skip
+        if final and not override:  # Phase 16 "top vulnerable files": counts per path only, never code
+            for path, (total, vulns) in _files_with_findings(s.get("validated_findings") or []):
+                log_event(log, "report.file", repository=s.get("repo"), mode=mode, file_path=path,
+                          findings=total, vulnerabilities=vulns)  # fmt: skip
     run = {
         "scan_id": s["scan_id"], "mode": s.get("mode"), "ref": s.get("ref"),
         "status": "failed" if status == "timeout" else status, "complete": complete,

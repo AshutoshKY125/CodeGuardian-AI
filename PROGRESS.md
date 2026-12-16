@@ -109,6 +109,30 @@ Verified after bootstrap:
 
 The wipe loses Cosmos memory (all findings show as *new* the next day) and Blob reports.
 
+## v1.1 Phase 16: five Grafana dashboards (16 Dec 2026), done
+
+**Dashboards as code:** `monitoring/grafana/build_dashboards.py` generates the five spec 7.6 dashboards into `monitoring/grafana/dashboards/` (provisioned, folder *CodeGuardian*):
+1. **Platform Health:** liveness/readiness tiles, availability, replicas, restarts, CPU, memory, request and failure rate, p95 latency, HTTP status codes, Tempo service map.
+2. **Agent Performance:** scans per hour by mode/status, scan p50/p95 with exemplars, slowest steps, tool success rate and p95, retries, timeouts, report rebuilds, validator rejections.
+3. **LLM Usage and Cost:** estimated cost (range, per scan, last 24 h vs daily budget; prices are dashboard variables), tokens by deployment/agent/kind, model latency, 429/timeout share, RAG latency and empty-result rate.
+4. **PR Gate and Quality:** PRs scanned, decisions (pie, over time, per repository), overrides with reason, time to decision, false-positive rate, findings by severity/category, new vs fixed, top vulnerable files.
+5. **Errors and Logs:** errors by code and service, failed/incomplete scans (trace link), top exceptions, webhook outcomes, ERROR logs, log search by scan id.
+
+Every dashboard starts with the same four "is it healthy?" tiles (scan failure rate, p95 scan duration, PR block rate, tokens per scan) with shared colours and thresholds, and has time-range plus service or repository filters.
+
+**New data sources:** the collector's `docker_stats` receiver (own Compose project only) for container metrics; Tempo span-metric dimension `http.status_code`; Alloy label `repository`; orchestrator `scan.completed` gains `new_findings`, `fixed_findings`, `build_count`, `override_user`, `override_reason`, plus one `report.file` event per file (counts and path only).
+
+**Tools:** `check_dashboards.py` runs all 85 panel queries (0 errors); `create_viewer.py` creates the read-only `viewer` user (can read: 200, cannot save: 403); `screenshot_dashboards.py` captures `docs/dashboards/*.png` as the viewer. Load: 14 full scans and 8 PR scans.
+
+**Found and fixed:**
+- **Gate approved code it never scanned (fail open).** A PR scan that checked out the wrong ref (default `main`) found nothing in the PR's files and APPROVED. `clone_repo` now returns the commit, and a PR scan fails closed (`VALIDATION_FAILED`) unless it equals `head_sha`. Real PRs #1 and #3 now BLOCK with 2 findings each.
+- **Orchestrator froze during scans.** Sync Cosmos/Blob calls and report rendering ran inside async nodes, so status requests stalled for 5–13 s with two scans running. They now run in worker threads (no slow polls in the re-run).
+- **ERROR-log noise.** The MCP SDK logged an ERROR (`ClosedResourceError`) on every normal client disconnect: 550 lines in 3 hours. Filtered out; real tool failures still show on the caller side.
+- **Invisible first increments, again:** report rebuilds, feedback and validator rejections are now primed at 0.
+- Replica counts double-counted recreated containers (exporter `metric_expiration: 90s`).
+
+**Not shown with data yet:** overrides (none recorded today; the override API call needs your OK) and false-positive feedback (marking a real finding would hide it from later demo scans).
+
 ## v1.1 Phase 15: error tracking and diagnostics (16 Dec 2026), done
 
 **Taxonomy:** `common/errors.py` holds 16 codes (spec 7.9 plus `STORE_ERROR` and `INTERNAL_ERROR`). `classify()` maps any exception to a code, following the cause chain and unwrapping exception groups, and never raises. `record_error()` puts the code on the span, `cg_errors_total{code,component}` and the log line.

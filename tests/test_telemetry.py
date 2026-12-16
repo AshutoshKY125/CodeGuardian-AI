@@ -140,3 +140,17 @@ def test_not_found_reads_are_not_errors(spans):
         telemetry._not_found_is_not_error(sp, None, Resp())
     (done,) = spans.get_finished_spans()
     assert done.status.status_code is StatusCode.OK
+
+
+def test_counters_are_primed_at_zero(monkeypatch):
+    """increase() misses a series' first increment, so alert counters must exist at 0 from start-up."""
+    errs, scans, decisions, hooks = Recorder(), Recorder(), Recorder(), Recorder()
+    for name, rec in [("errors_total", errs), ("scans_total", scans), ("pr_decisions", decisions),
+                      ("webhook_events", hooks)]:  # fmt: skip
+        monkeypatch.setattr(telemetry, name, rec)
+    telemetry._prime_counters("orchestrator")
+    assert all(v == 0 for v, _ in errs.calls + scans.calls + decisions.calls + hooks.calls)
+    assert (0, {"code": "CONFIG_ERROR", "component": "orchestrator"}) in errs.calls
+    assert (0, {"code": "TOOL_ERROR", "component": "analysis-mcp"}) in errs.calls
+    assert (0, {"decision": "fail_closed"}) in decisions.calls
+    assert (0, {"event": "pull_request", "outcome": "bad_signature"}) in hooks.calls

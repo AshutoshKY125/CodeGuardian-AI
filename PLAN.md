@@ -132,7 +132,7 @@ The whole monitoring stack runs in `docker-compose.monitoring.yml` next to the a
 0. ✅ **Daily bootstrap script.** Recreate Azure today and confirm the existing system works again (done 16 Dec).
 1. ✅ Phase 13: OTel → Collector → Prometheus + Tempo, and the monitoring compose file with Grafana (done 16 Dec).
 2. ✅ Phase 14: logs → Alloy → Loki (done 16 Dec).
-3. Phase 15: error taxonomy, retries, `/ready`, blackbox.
+3. ✅ Phase 15: error taxonomy, retries, `/ready`, blackbox (done 16 Dec).
 4. Phase 16: five dashboards.
 5. Phase 17: alerts, SLOs, runbook, drill.
 6. Phase 18: hardening and evaluation re-run.

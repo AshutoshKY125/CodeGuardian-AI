@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import re
 import sys
 import zlib
@@ -21,9 +22,10 @@ import tiktoken
 from pydantic import BaseModel, Field
 
 from common.config import get_settings
-from common.logging import get_logger, setup_logging
+from common.logging import get_logger, log_event, setup_logging
 from common.mcp_client import call_tool
 from common.models import Category, Finding, Severity, normalise_snippet
+from common.telemetry import record_error
 from services.scanner_agent import prompts
 
 log = get_logger("scanner")
@@ -175,8 +177,10 @@ async def scan_repository(repo: str, files: list[str] | None = None, use_llm: bo
     static: list[Finding] = []
     errors: dict[str, str] = {}
     for tool, res in zip(tools, runs, strict=True):
-        if isinstance(res, Exception):
-            errors[tool] = str(res)[:300]
+        if isinstance(res, Exception):  # tool unavailable after retries: scan is incomplete (PR -> BLOCK)
+            code = record_error(res, "scanner-agent")
+            errors[tool] = f"[{code}] {type(res).__name__}"[:300]
+            log_event(log, "scan.tool_failed", logging.WARNING, tool=tool, error_code=code)
             continue
         if not res.get("tool_ok", False) and tool != "run_dependency_audit":
             errors[tool] = res.get("stderr", "tool failed")[:300]
@@ -208,7 +212,9 @@ async def scan_repository(repo: str, files: list[str] | None = None, use_llm: bo
             top, await asyncio.gather(*(one(p) for p in top), return_exceptions=True), strict=True
         ):
             if isinstance(res, Exception):
-                errors[f"llm:{p}"] = str(res)[:300]
+                code = record_error(res, "scanner-agent")
+                errors[f"llm:{p}"] = f"[{code}] {type(res).__name__}"
+                log_event(log, "scan.llm_failed", logging.WARNING, file_path=p, error_code=code)
             else:
                 llm_findings += res[0]
                 rejected += res[1]

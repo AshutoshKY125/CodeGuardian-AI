@@ -10,6 +10,7 @@ import os
 
 from mcp.server.fastmcp import FastMCP
 
+from common.health import Readiness, check_tools
 from mcp_servers.analysis_mcp.normalisers import tools as norm
 from mcp_servers.safety import run_tool, safe_path
 
@@ -101,6 +102,14 @@ def run_linter(repo: str) -> dict:
         return _result(norm.ruff(run.stdout, root), run)
 
     return _safe(go, repo)
+
+
+_readiness = Readiness({"analysers": check_tools("semgrep", "bandit", "pip-audit", "gitleaks", "ruff")})
+
+
+@mcp.custom_route("/ready", methods=["GET"])
+async def ready(_request):  # readiness: tools / workspace / credentials (common/health.py)
+    return await _readiness.response()
 
 
 @mcp.custom_route("/health", methods=["GET"])

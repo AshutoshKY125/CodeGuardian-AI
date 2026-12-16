@@ -145,6 +145,17 @@ async def _run(scan_id: str, state: dict | Command, nested: bool = False) -> Non
         scan_id_var.reset(token)
 
 
+from common.health import Readiness, check_blob, check_cosmos  # noqa: E402
+
+_readiness = Readiness({"cosmos": check_cosmos, "blob": check_blob})
+
+
+@app.get("/ready")
+async def ready():
+    """Readiness (Phase 15): memory store and report storage answer. /health stays a cheap liveness."""
+    return await _readiness.response()
+
+
 @app.get("/health")
 def health() -> dict:
     return {"status": "ok"}

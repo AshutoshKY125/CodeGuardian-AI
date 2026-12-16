@@ -64,17 +64,20 @@ class LLMTelemetry(BaseCallbackHandler):
                   duration_ms=round((time.perf_counter() - t0) * 1000))  # fmt: skip
 
     def on_llm_error(self, error: BaseException, *, run_id: UUID, **kw: Any) -> None:
+        """Final failure after the SDK's own retries. 429s are counted per attempt by the HTTP hook."""
         from opentelemetry.trace import StatusCode
 
-        from common.telemetry import llm_errors, set_attrs
-
-        code = _error_code(error)
-        llm_errors.add(1, {"code": code, "deployment": self.deployment})
+        from common.errors import classify
         from common.logging import get_logger, log_event
+        from common.telemetry import errors_total, llm_errors, service_name, set_attrs
 
+        short = _error_code(error)
+        if short != "429":
+            llm_errors.add(1, {"code": short, "deployment": self.deployment})
+        code = str(classify(error))
+        errors_total.add(1, {"code": code, "component": service_name()})
         log_event(get_logger("llm"), "llm.call", logging.WARNING, deployment=self.deployment, status="error",
-                  error_code={"429": "LLM_RATE_LIMIT", "timeout": "LLM_TIMEOUT",
-                              "content_filter": "LLM_CONTENT_FILTER"}.get(code, "LLM_ERROR"))  # fmt: skip
+                  agent=service_name(), error_code=code, exception_type=type(error).__name__)  # fmt: skip
         sp, _ = self._open.pop(run_id, (None, 0.0))
         if sp is not None:
             set_attrs(sp, status="error", error_code=code)
@@ -96,6 +99,33 @@ def _usage(response: Any) -> tuple[int, int]:
     return 0, 0
 
 
+def _http_clients(deployment: str) -> dict[str, Any]:
+    """httpx clients with a response hook: every 429 / 5xx attempt (including those the SDK retries
+    silently) is counted, so throttling is visible (cg.llm.errors{code=429}, cg.retries.total)."""
+    import httpx
+
+    from common.telemetry import llm_errors, retries_total
+
+    def count(status: int) -> None:
+        if status == 429:
+            llm_errors.add(1, {"code": "429", "deployment": deployment})
+            retries_total.add(1, {"component": "llm", "error_code": "LLM_RATE_LIMIT"})
+        elif status >= 500:
+            retries_total.add(1, {"component": "llm", "error_code": "LLM_ERROR"})
+
+    async def ahook(response: httpx.Response) -> None:
+        count(response.status_code)
+
+    def hook(response: httpx.Response) -> None:
+        count(response.status_code)
+
+    timeout = httpx.Timeout(120.0, connect=10.0)
+    return {
+        "http_async_client": httpx.AsyncClient(timeout=timeout, event_hooks={"response": [ahook]}),
+        "http_client": httpx.Client(timeout=timeout, event_hooks={"response": [hook]}),
+    }
+
+
 def get_chat_model(s: Settings | None = None, temperature: float = 0) -> AzureChatOpenAI:
     s = s or get_settings()
     kw = dict(
@@ -103,9 +133,10 @@ def get_chat_model(s: Settings | None = None, temperature: float = 0) -> AzureCh
         azure_deployment=s.chat_deployment,
         api_version=s.aoai_api_version,
         temperature=temperature,
-        max_retries=5,  # backoff on 429s
+        max_retries=5,  # SDK backoff on 429/5xx (honours Retry-After); each attempt counted by the hook
         timeout=120,
         callbacks=[LLMTelemetry(s.chat_deployment)],
+        **_http_clients(s.chat_deployment),
     )
     if s.aoai_api_key:
         return AzureChatOpenAI(api_key=s.aoai_api_key.get_secret_value(), **kw)

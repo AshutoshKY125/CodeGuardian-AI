@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 import operator
+import re
 import time
 from typing import Annotated, Any, TypedDict
 
@@ -20,12 +21,13 @@ from langgraph.types import interrupt
 
 from common.config import get_settings
 from common.contracts import BuildInput, GateInput, ReportCheckInput, ScanInput, ValidateInput
+from common.errors import ErrorCode, code_in_text
 from common.logging import get_logger, log_event, scan_id_var
 from common.memory import active_suppressions, diff_findings, split_suppressed
 from common.models import Finding
 from common.report import Report
 from common.storage import get_store
-from common.telemetry import report_validation, set_attrs, span, step_duration_ms, timed
+from common.telemetry import record_error, report_validation, set_attrs, span, step_duration_ms, timed
 from services.orchestrator import agents
 
 log = get_logger("orchestrator")
@@ -67,6 +69,26 @@ def _d(items: list[Finding]) -> list[dict]:
     return [f.model_dump(mode="json") for f in items]
 
 
+_NODE_ERROR = re.compile(r"^(?P<step>\w+): \[(?P<code>[A-Z0-9_]+)\]")
+
+
+def node_error(step: str, code: str, detail: str) -> str:
+    """Error strings in state: "<step>: [<CODE>] <detail>" (the UI and run records parse them)."""
+    return f"{step}: [{code}] {detail[:300]}"
+
+
+def _strip_code(text: str) -> str:
+    return re.sub(r"^\[[A-Z0-9_]+\]\s*", "", text)
+
+
+def first_error(errors: list[str] | None) -> tuple[str | None, str | None]:
+    """(failed_step, error_code) from the first node error."""
+    for e in errors or []:
+        if m := _NODE_ERROR.match(e):
+            return m["step"], m["code"]
+    return None, None
+
+
 def guarded(name: str, fn):
     """Wrap a node: enforce the time budget and turn exceptions into errors (routed to fail)."""
 
@@ -84,18 +106,19 @@ def guarded(name: str, fn):
         with node_span as sp, timed(step_duration_ms, agent="orchestrator", step=name):
             log_event(log, "step.started", agent="orchestrator", step=name)
             if time.time() > state.get("deadline", float("inf")):
-                set_attrs(sp, error_code="SCAN_TIMEOUT")
+                code = record_error(None, "orchestrator", ErrorCode.SCAN_TIMEOUT)
                 log_event(log, "step.failed", logging.ERROR, agent="orchestrator", step=name,
-                          error_code="SCAN_TIMEOUT", duration_ms=0)  # fmt: skip
-                return {"errors": [f"{name}: global time budget exceeded"]}
+                          error_code=code, duration_ms=0)  # fmt: skip
+                return {"errors": [node_error(name, code, "global time budget exceeded")]}
             try:
                 out = await fn(state)
             except Exception as exc:
-                sp.record_exception(exc)
+                code = record_error(exc, "orchestrator")
                 set_attrs(sp, status="error")
                 log.exception("step.failed", extra={"ctx": {"agent": "orchestrator", "step": name,
-                              "duration_ms": ms(), "error_code": type(exc).__name__}})  # fmt: skip
-                return {"errors": [f"{name}: {type(exc).__name__}: {str(exc)[:300]}"]}
+                              "duration_ms": ms(), "error_code": code}})  # fmt: skip
+                detail = f"{type(exc).__name__}: {_strip_code(str(exc))}"
+                return {"errors": [node_error(name, code, detail)]}
             status = "error" if out.get("errors") else "ok"
             if status == "error":
                 set_attrs(sp, status="error")
@@ -118,7 +141,8 @@ async def prepare_repo(s: ScanState) -> dict:
         {"repo_url": s["repo_url"], "ref": s["ref"], "scan_id": s["scan_id"]},
     )
     if "error" in res:
-        return {"errors": [f"prepare_repo: {res['error']} {res.get('detail', '')[:200]}"]}
+        code = record_error(None, "orchestrator", ErrorCode.TOOL_ERROR)
+        return {"errors": [node_error("prepare_repo", code, f"{res['error']} {res.get('detail', '')[:200]}")]}
     return {"status": "running"}
 
 
@@ -265,8 +289,12 @@ async def _publish_github(s: ScanState, report: Report | None, decision: dict):
 
 
 async def fail(s: ScanState) -> dict:
-    why = s.get("errors") or [f"report validation failed after {s.get('build_count', 0)} build(s): "
-                              + "; ".join(s.get("report_defects", []))[:400]]  # fmt: skip
+    if not s.get("errors"):  # no node error: the report was still defective after the rebuild limit
+        code = record_error(None, "orchestrator", ErrorCode.VALIDATION_FAILED)
+        defects = "; ".join(s.get("report_defects", []))
+        detail = f"report validation failed after {s.get('build_count', 0)} build(s): {defects}"
+        s = s | {"errors": [node_error("validate_report", code, detail)]}
+    why = s["errors"]
     decision = {"decision": "block", "reason": "fail closed: " + "; ".join(why)[:500]}
     published: dict = {}
     if s.get("mode") == "pr" and s.get("pr_number") and _github_configured():  # visible on the PR
@@ -274,7 +302,7 @@ async def fail(s: ScanState) -> dict:
             published["github"] = (await _publish_github(s, None, decision)).model_dump()
         except Exception as exc:
             published["github_error"] = str(exc)[:300]
-    timeout = any("time budget" in e or "deadline" in e for e in s.get("errors") or [])
+    timeout = first_error(s["errors"])[1] == ErrorCode.SCAN_TIMEOUT
     _save_run(s | {"decision": decision}, "timeout" if timeout else "failed", published, fail_closed=True)
     return {"decision": decision, "status": "failed", "published": published}
 
@@ -288,26 +316,39 @@ def _save_run(s: dict, status: str, blobs: dict, *, fail_closed: bool = False, o
     mode = s.get("mode", "full")
     started = s.get("deadline", time.time()) - get_settings().scan_timeout_seconds
     elapsed = max(0.0, time.time() - started)
+    failed_step, error_code = first_error(s.get("errors"))
+    # A scan whose analysers or LLM reviews partly failed is INCOMPLETE: PR mode already fails closed
+    # (the gate gets scan_ok=False); a full scan completes but must say so, with the root cause.
+    complete = bool(s.get("scan_complete", True))
+    if not complete and not error_code:
+        tool_errors = (s.get("scan_meta") or {}).get("tool_errors") or {}
+        error_code = next((str(c) for v in tool_errors.values() if (c := code_in_text(v))), "TOOL_ERROR")
+        failed_step = "scan"
+    metric_status = "incomplete" if status not in ("failed", "timeout") and not complete else status
     if override:
         record_decision(None, override=True)
     elif final:
-        record_scan(mode=mode, status=status, duration_s=elapsed, findings=s.get("validated_findings"))
+        record_scan(mode=mode, status=metric_status, duration_s=elapsed, findings=s.get("validated_findings"))
         if mode == "pr":
             record_decision((s.get("decision") or {}).get("decision"), fail_closed=fail_closed)
             pr_time_to_decision_ms.record(elapsed * 1000)
     decision = (s.get("decision") or {}).get("decision")
-    set_attrs(status=status, decision=decision, findings_count=len(s.get("validated_findings", [])))
+    set_attrs(status=status, decision=decision, findings_count=len(s.get("validated_findings", [])),
+              complete=complete)  # fmt: skip
     if final or override:
         failed = status in ("failed", "timeout")
-        event, level = ("scan.failed", logging.ERROR) if failed else ("scan.completed", logging.INFO)
+        event = "scan.failed" if failed else "scan.completed"
+        level = logging.ERROR if failed else logging.WARNING if not complete else logging.INFO
         log_event(log, event, level,
-                  repository=s.get("repo"), mode=mode, status=status, decision=decision,
+                  repository=s.get("repo"), mode=mode, status=status, decision=decision, complete=complete,
                   override=override, pr_number=s.get("pr_number"), duration_ms=round(elapsed * 1000),
                   findings_count=len(s.get("validated_findings", [])),
-                  error_count=len(s.get("errors") or []))  # fmt: skip
+                  error_count=len(s.get("errors") or []), error_code=error_code,
+                  failed_step=failed_step)  # fmt: skip
     run = {
         "scan_id": s["scan_id"], "mode": s.get("mode"), "ref": s.get("ref"),
-        "status": "failed" if status == "timeout" else status,
+        "status": "failed" if status == "timeout" else status, "complete": complete,
+        "error_code": error_code, "failed_step": failed_step, "duration_ms": round(elapsed * 1000),
         "pr_number": s.get("pr_number"), "head_sha": s.get("head_sha"),
         "decision": s.get("decision"), "override": s.get("override"), "errors": s.get("errors", []),
         "report_blobs": blobs, "build_count": s.get("build_count", 0),

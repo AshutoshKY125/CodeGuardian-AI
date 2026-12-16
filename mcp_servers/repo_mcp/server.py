@@ -12,6 +12,7 @@ from urllib.parse import urlparse
 
 from mcp.server.fastmcp import FastMCP
 
+from common.health import Readiness, check_tools, check_writable
 from mcp_servers.safety import WORK_ROOT, run_tool, safe_path
 
 mcp = FastMCP(
@@ -112,6 +113,14 @@ def get_file_hash(repo: str, path: str) -> str:
     """SHA-256 of a file's bytes (used to cache analysis results by content)."""
     safe_path(path, root=safe_path(repo))
     return hashlib.sha256(safe_path(f"{repo}/{path}").read_bytes()).hexdigest()
+
+
+_readiness = Readiness({"git": check_tools("git"), "workspace": check_writable(str(WORK_ROOT))})
+
+
+@mcp.custom_route("/ready", methods=["GET"])
+async def ready(_request):  # readiness: tools / workspace / credentials (common/health.py)
+    return await _readiness.response()
 
 
 @mcp.custom_route("/health", methods=["GET"])

@@ -117,8 +117,12 @@ def main() -> None:
             env.append({"name": "APP", "value": target})
         container = {
             "name": "app", "image": image, "env": env, "resources": {"cpu": cpu, "memory": mem},
+            # Liveness restarts a hung process; readiness (Phase 15) keeps traffic away while Azure
+            # dependencies are unreachable (/ready caches its checks for 60 s).
             "probes": [{"type": "Liveness", "httpGet": {"path": "/health", "port": 8000},
-                        "initialDelaySeconds": 10, "periodSeconds": 30}],
+                        "initialDelaySeconds": 10, "periodSeconds": 30},
+                       {"type": "Readiness", "httpGet": {"path": "/ready", "port": 8000},
+                        "initialDelaySeconds": 15, "periodSeconds": 60, "timeoutSeconds": 15}],
         }  # fmt: skip
         template = {"containers": [container], "scale": {"minReplicas": mn, "maxReplicas": mx,
                     "rules": [{"name": "http", "http": {"metadata": {"concurrentRequests": "10"}}}]}}  # fmt: skip

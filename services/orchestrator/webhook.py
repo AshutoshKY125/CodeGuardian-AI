@@ -16,7 +16,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, status
 from common.config import get_settings
 from common.logging import get_logger, log_event
 from common.mcp_client import call_tool
-from common.telemetry import root_span, set_attrs, webhook_events
+from common.telemetry import record_error, root_span, set_attrs, webhook_events
 
 log = get_logger("webhook")
 router = APIRouter()
@@ -50,6 +50,7 @@ async def github_webhook(request: Request, background: BackgroundTasks) -> dict:
     known = event if event in ("pull_request", "ping") else "other"  # low-cardinality label
     if not verify_signature(secret, body, request.headers.get("X-Hub-Signature-256")):
         webhook_events.add(1, {"event": known, "outcome": "bad_signature"})  # attack signal (alert 7.7)
+        record_error(None, "orchestrator", "WEBHOOK_BAD_SIGNATURE")
         log_event(log, "webhook.rejected", logging.WARNING, error_code="WEBHOOK_BAD_SIGNATURE",
                   delivery_id=request.headers.get("X-GitHub-Delivery", "")[:64])  # fmt: skip
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "bad signature")

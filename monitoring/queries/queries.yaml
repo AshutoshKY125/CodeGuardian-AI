@@ -75,3 +75,22 @@ queries:
     datasource: loki
     expr: |
       {service="orchestrator"} | json | event="scan.failed" | line_format "{{.scan_id}} {{.repository}} {{.status}} trace={{.trace_id}}"
+
+  # ---- Phase 15: error tracking -----------------------------------------------------------------
+  - id: q11_errors_by_code
+    title: Classified errors by code and component (last hour)
+    datasource: prometheus
+    expr: |
+      sum by (code, component) (increase(cg_errors_total[1h])) > 0
+
+  - id: q12_not_ready
+    title: Services that are down (liveness) or not ready (dependencies failing)
+    datasource: prometheus
+    expr: |
+      probe_success == 0
+
+  - id: q13_failed_runs_by_code
+    title: Failed or incomplete runs by error code and step (last 24 hours)
+    datasource: loki
+    expr: |
+      sum by (error_code, failed_step) (count_over_time({service="orchestrator"} | json | event=~"scan.completed|scan.failed" and error_code != "" [24h]))

@@ -10,7 +10,6 @@ and Compose); Phase 12 replaces this with Entra ID tokens. The agent card stays 
 from __future__ import annotations
 
 import hmac
-import logging
 import os
 import time
 from collections.abc import Awaitable, Callable
@@ -155,7 +154,7 @@ class SkillExecutor(AgentExecutor):
                 await updater.reject(updater.new_agent_message([Part(text="input failed schema validation")]))
                 return
             await updater.start_work()
-            from common.telemetry import service_name, set_attrs, span, step_duration_ms, timed
+            from common.telemetry import record_error, service_name, set_attrs, span, step_duration_ms, timed
 
             skill_id = str(meta.get("skill"))
             try:
@@ -166,9 +165,10 @@ class SkillExecutor(AgentExecutor):
                     try:
                         result = await skill.fn(payload)
                     except Exception as exc:
-                        log_event(self.log, "agent.step.failed", logging.ERROR, agent=service_name(),
-                                  step=skill_id, duration_ms=round((time.perf_counter() - t0) * 1000),
-                                  error_code=type(exc).__name__)  # fmt: skip
+                        code = record_error(exc, service_name())
+                        self.log.error("agent.step.failed", exc_info=exc, extra={"ctx": {
+                            "agent": service_name(), "step": skill_id, "error_code": code,
+                            "duration_ms": round((time.perf_counter() - t0) * 1000)}})  # fmt: skip
                         raise
                     set_attrs(sp, **_result_attrs(result))
                     log_event(self.log, "agent.step.completed", agent=service_name(), step=skill_id,
@@ -181,9 +181,14 @@ class SkillExecutor(AgentExecutor):
                 parts=[Part(text=result.model_dump_json(), media_type=JSON)], name="result", last_chunk=True
             )
             await updater.complete()
-        except Exception:
-            self.log.exception("skill %s failed", meta.get("skill"))
-            await updater.failed(updater.new_agent_message([Part(text="internal error; see agent logs")]))
+        except Exception as exc:
+            from common.errors import classify
+
+            # Only the code crosses the boundary (never exception text): the orchestrator reads it back.
+            code = classify(exc)
+            await updater.failed(
+                updater.new_agent_message([Part(text=f"internal error [{code}]; see agent logs")])
+            )
         finally:
             scan_id_var.reset(token)
 
@@ -193,7 +198,8 @@ class SkillExecutor(AgentExecutor):
         ).cancel()
 
 
-def build_a2a_app(name: str, description: str, skills: dict[str, Skill], version: str = "0.9.0") -> FastAPI:
+def build_a2a_app(name: str, description: str, skills: dict[str, Skill], version: str = "0.9.0",
+                  ready_checks: dict | None = None) -> FastAPI:  # fmt: skip
     setup_logging(get_settings().log_level, name)
     from common.telemetry import init_telemetry
 
@@ -221,7 +227,15 @@ def build_a2a_app(name: str, description: str, skills: dict[str, Skill], version
     )
 
     @app.get("/health")
-    async def health() -> dict:
+    async def health() -> dict:  # liveness
         return {"status": "ok", "agent": name}
+
+    from common.health import Readiness
+
+    readiness = Readiness(ready_checks or {})
+
+    @app.get("/ready")
+    async def ready():  # readiness: this agent's dependencies answer (common/health.py)
+        return await readiness.response()
 
     return app

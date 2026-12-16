@@ -48,7 +48,7 @@ meter = metrics.get_meter("codeguardian")
 _c, _h = meter.create_counter, meter.create_histogram
 
 # ---------------------------------------------------------------- metric catalogue (spec 7.3)
-scans_total = _c("cg.scans.total", description="Scans by mode and status (ok|failed|timeout)")
+scans_total = _c("cg.scans.total", description="Scans by mode, status (ok|failed|timeout|incomplete)")
 scan_duration_ms = _h("cg.scan.duration_ms", description="End-to-end scan latency")
 step_duration_ms = _h("cg.step.duration_ms", description="Duration per agent step")
 findings_total = _c("cg.findings.total", description="Validated findings by severity, category")
@@ -66,6 +66,7 @@ rag_latency_ms = _h("cg.rag.latency_ms", description="Retrieval latency")
 rag_empty = _c("cg.rag.empty", description="Retrievals that returned nothing")
 webhook_events = _c("cg.webhook.events", description="accepted|bad_signature|ignored|duplicate")
 feedback_total = _c("cg.feedback.total", description="Developer feedback by type")
+errors_total = _c("cg.errors.total", description="Classified errors by code and component (spec 7.9)")
 
 
 def service_name() -> str:
@@ -89,6 +90,8 @@ def setup_telemetry(service: str, app: Any = None) -> bool:
             log.info("telemetry on: service=%s endpoint=%s", service, endpoint)
         except Exception as exc:  # telemetry must never break the service
             log.warning("telemetry disabled: %s", exc)
+    if _enabled:
+        _prime_counters(service)
     if _enabled and app is not None:
         from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 
@@ -99,6 +102,29 @@ def setup_telemetry(service: str, app: Any = None) -> bool:
 
 
 init_telemetry = setup_telemetry  # backwards-compatible name
+
+
+def _prime_counters(service: str) -> None:
+    """Start alert-relevant counters at 0 for their known label sets. Prometheus' increase()/rate()
+    cannot see the FIRST increment of a series that did not exist before, so without this the
+    first-ever error of a kind would never show on a dashboard or fire an alert (found in the
+    Phase 15 drill: a first CONFIG_ERROR was invisible to increase(cg_errors_total[15m]))."""
+    from common.errors import ErrorCode
+
+    for code in ErrorCode:
+        errors_total.add(0, {"code": str(code), "component": service})
+    for server in ("repo-mcp", "analysis-mcp", "github-mcp"):  # MCP failures are counted per server
+        for code in (ErrorCode.TOOL_ERROR, ErrorCode.TOOL_TIMEOUT):
+            errors_total.add(0, {"code": str(code), "component": server})
+    if service == "orchestrator":
+        for mode in ("full", "pr"):
+            for status in ("ok", "failed", "timeout", "incomplete"):
+                scans_total.add(0, {"mode": mode, "status": status})
+        for decision in ("approve", "warn", "block", "override", "fail_closed"):
+            pr_decisions.add(0, {"decision": decision})
+        for event in ("pull_request", "ping", "other"):
+            for outcome in ("accepted", "bad_signature", "ignored", "duplicate"):
+                webhook_events.add(0, {"event": event, "outcome": outcome})
 
 
 def _configure(service: str, endpoint: str) -> None:
@@ -205,7 +231,8 @@ DECISION_LABEL = {"approve": "approve", "approve_with_warnings": "warn", "warn":
 
 def record_scan(*, mode: str, status: str, duration_s: float, findings: list[dict] | None = None) -> None:
     """Called once per finished run (orchestrator _save_run)."""
-    outcome = "timeout" if status == "timeout" else ("failed" if status == "failed" else "ok")
+    # ok | failed | timeout (spec 7.3) plus "incomplete": finished, but some analysers/LLM reviews failed
+    outcome = status if status in ("timeout", "failed", "incomplete") else "ok"
     scans_total.add(1, {"mode": mode, "status": outcome})
     scan_duration_ms.record(duration_s * 1000, {"mode": mode})
     for f in findings or []:
@@ -268,3 +295,20 @@ def run_mcp_server(mcp: Any, service: str) -> None:
 
         app = OpenTelemetryMiddleware(app, excluded_urls="health,ready", exclude_spans=["receive", "send"])
     uvicorn.run(app, host=mcp.settings.host, port=mcp.settings.port, log_config=None)  # keep JSON logging
+
+
+def record_error(exc: BaseException | None, component: str, code: Any = None) -> str:
+    """Classify an error (spec 7.9), count it in cg.errors.total{code,component}, tag the current span.
+    Returns the code string so callers can log it and put it in error messages."""
+    from common.errors import classify
+
+    code = str(code or (classify(exc) if exc is not None else "INTERNAL_ERROR"))
+    errors_total.add(1, {"code": code, "component": component})
+    sp = trace.get_current_span()
+    set_attrs(sp, error_code=code)
+    if exc is not None:
+        sp.record_exception(exc)
+    from opentelemetry.trace import StatusCode
+
+    sp.set_status(StatusCode.ERROR)
+    return code

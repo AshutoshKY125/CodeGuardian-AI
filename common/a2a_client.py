@@ -18,6 +18,7 @@ from a2a.types import Message, Part, Role, SendMessageRequest, Task, TaskState
 from pydantic import BaseModel, ValidationError
 
 from common.config import get_settings
+from common.errors import ErrorCode, code_in_text, is_retryable
 from common.logging import get_logger
 
 log = get_logger("a2a.client")
@@ -26,18 +27,18 @@ OutT = TypeVar("OutT", bound=BaseModel)
 
 
 class AgentCallError(RuntimeError):
-    def __init__(self, agent: str, skill: str, reason: str, retryable: bool) -> None:
-        super().__init__(f"{agent}.{skill} failed: {reason}")
-        self.agent, self.skill, self.reason, self.retryable = agent, skill, reason, retryable
+    """A failed agent call. `code` is the taxonomy code (spec 7.9): the remote agent's root cause when
+    it reported one ("[CODE]" in the failed task's status), otherwise the transport-level cause."""
+
+    def __init__(self, agent: str, skill: str, reason: str, retryable: bool,
+                 code: ErrorCode = ErrorCode.A2A_UNREACHABLE) -> None:  # fmt: skip
+        super().__init__(f"[{code}] {agent}.{skill} failed: {reason}")
+        self.agent, self.skill, self.reason, self.retryable, self.code = agent, skill, reason, retryable, code
 
 
-def _error_code(reason: str) -> str:
-    """Map a failure reason to the error taxonomy (spec 7.9); low-cardinality metric label."""
-    if reason.startswith("timeout"):
-        return "TOOL_TIMEOUT"
-    if reason.startswith(("transport", "http 50")):
-        return "A2A_UNREACHABLE"
-    return "A2A_ERROR"
+def backoff_seconds(attempt: int, base: float = 1.0, cap: float = 20.0) -> float:
+    """Exponential backoff with full jitter: attempt 1 -> up to 1 s, 2 -> 2 s, 3 -> 4 s ... (capped)."""
+    return random.uniform(0, min(cap, base * 2 ** (attempt - 1)))  # noqa: S311 - jitter, not crypto
 
 
 class _Bearer(httpx.Auth):
@@ -84,7 +85,8 @@ class A2AAgentClient:
                 self.call_timeout_s if deadline is None else min(self.call_timeout_s, deadline - time.time())
             )
             if budget <= 1:
-                raise AgentCallError(self.name, skill, "global scan deadline reached", retryable=False)
+                raise AgentCallError(self.name, skill, "global scan deadline reached", retryable=False,
+                                     code=ErrorCode.SCAN_TIMEOUT)  # fmt: skip
             started = time.monotonic()
             try:
                 async with asyncio.timeout(budget):
@@ -98,8 +100,10 @@ class A2AAgentClient:
             except TimeoutError:
                 last = AgentCallError(self.name, skill, f"timeout after {budget:.0f}s", retryable=True)
             except httpx.HTTPStatusError as exc:
-                code = exc.response.status_code
-                last = AgentCallError(self.name, skill, f"http {code}", retryable=code in (502, 503, 504))
+                status = exc.response.status_code
+                code = ErrorCode.A2A_AUTH if status in (401, 403) else ErrorCode.A2A_UNREACHABLE
+                last = AgentCallError(self.name, skill, f"http {status}", retryable=status in (502, 503, 504),
+                                      code=code)  # fmt: skip
             except (httpx.TransportError, A2AClientError) as exc:
                 last = AgentCallError(self.name, skill, f"transport: {type(exc).__name__}", retryable=True)
             self._client = None  # re-resolve the card next time
@@ -108,8 +112,8 @@ class A2AAgentClient:
                 break
             from common.telemetry import retries_total
 
-            retries_total.add(1, {"component": self.name, "error_code": _error_code(last.reason)})
-            await asyncio.sleep(1 + random.random())  # noqa: S311 - jitter, not crypto
+            retries_total.add(1, {"component": self.name, "error_code": str(last.code)})
+            await asyncio.sleep(backoff_seconds(attempt))
         assert last is not None
         raise last
 
@@ -134,9 +138,13 @@ class A2AAgentClient:
             raise AgentCallError(self.name, skill, "no task in response", retryable=True)
         state = task.status.state
         if state == TaskState.TASK_STATE_REJECTED:
-            raise AgentCallError(self.name, skill, "rejected by agent", retryable=False)
+            raise AgentCallError(self.name, skill, "rejected by agent", retryable=False,
+                                 code=ErrorCode.INTERNAL_ERROR)  # fmt: skip
         if state != TaskState.TASK_STATE_COMPLETED:
-            raise AgentCallError(self.name, skill, f"task ended in {TaskState.Name(state)}", retryable=True)
+            text = " ".join(p.text for p in task.status.message.parts if p.HasField("text"))
+            code = code_in_text(text) or ErrorCode.INTERNAL_ERROR
+            raise AgentCallError(self.name, skill, f"task ended in {TaskState.Name(state)}",
+                                 retryable=is_retryable(code), code=code)  # fmt: skip
         for artifact in task.artifacts:
             for part in artifact.parts:
                 if part.HasField("text") and part.media_type == JSON:

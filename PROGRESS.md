@@ -109,6 +109,41 @@ Verified after bootstrap:
 
 The wipe loses Cosmos memory (all findings show as *new* the next day) and Blob reports.
 
+## v1.1 Phase 15: error tracking and diagnostics (16 Dec 2026), done
+
+**Taxonomy:** `common/errors.py` holds 16 codes (spec 7.9 plus `STORE_ERROR` and `INTERNAL_ERROR`). `classify()` maps any exception to a code, following the cause chain and unwrapping exception groups, and never raises. `record_error()` puts the code on the span, `cg_errors_total{code,component}` and the log line.
+
+**Root cause across A2A:** a failed agent task carries only `[CODE]`; the orchestrator reads it back.
+
+**Retries:**
+- **A2A:** exponential backoff with full jitter, retryable codes only.
+- **MCP:** 3 attempts for connection failures only; never for GitHub writes or timeouts.
+- **LLM:** the SDK retries; an httpx hook counts every 429 or 5xx attempt in `cg_llm_errors` and `cg_retries_total`.
+
+**Run records:** each run stores `error_code`, `failed_step`, `duration_ms` and `complete`. The UI history API returns them too.
+
+**Probes:**
+- `/ready` on all 9 services checks their own dependencies and returns codes only. Healthy results are cached 60 s, failures 10 s.
+- Blackbox exporter jobs probe `/health` every 10 s and `/ready` every 60 s; `probe_success` shows all 18 up.
+- Container Apps gets a readiness probe in `infra/deploy.py`.
+
+**Docs and queries:** `monitoring/error_catalogue.md`, queries q11–q13, study guide `phase15_skill1_error_tracking.md`.
+
+**Checkpoint (3 forced errors), all classified in logs, trace, metric and run record:**
+1. `analysis-mcp` stopped → `TOOL_ERROR`, retried, run `complete=false`, `failed_step=scan`.
+2. Wrong deployment in the validator → `CONFIG_ERROR` from the validator's `llm.call` through A2A to the run record; not retried, failed in 24 s.
+3. Forged webhook signature ×3 → 401, `webhook.rejected`, `cg_webhook_events{bad_signature}=3`, `WEBHOOK_BAD_SIGNATURE`.
+
+**Found and fixed:**
+- **Silent incomplete scans.** A full scan with every analyser down reported "completed" and nothing else. It is now recorded as incomplete with its cause.
+- **First errors invisible.** The first error of a kind didn't show in `increase()`. Counters are now primed at 0.
+- **Wrong pr-gate readiness check.** pr-gate checked a GitHub key it must not hold; it now checks `github-mcp`.
+- **Cold-start not-ready.** One slow AOAI check held the validator not-ready for 60 s. Failures are now cached only 10 s, with a 15 s check timeout.
+- **Lost causes.** `classify` now follows `__cause__`, so wrapped errors keep their real code.
+- **Another mid-day wipe.** The storage account was deleted again; the bootstrap recreated it.
+
+**Tests:** 92 pass (27 new, mostly in `tests/test_errors.py`).
+
 ## v1.1 Phase 14: structured logging and Loki (16 Dec 2026), done
 
 **Schema (spec 7.4):** `common/logging.py` writes one JSON object per line: `ts` (UTC), `level`, `service`, `event`, `trace_id`, `span_id`, `scan_id`, plus fields such as `agent`, `step`, `tool`, `duration_ms`, `tokens_in`/`tokens_out`, `status`, `error_code`, `exception_type`. A `ContextFilter` adds the context automatically. Fields are masked and deny-listed, sharing one definition with the span attributes. Uvicorn and MCP logs are routed through the same JSON handler, and probe and httpx noise is dropped.

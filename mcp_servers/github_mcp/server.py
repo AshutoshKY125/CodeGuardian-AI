@@ -13,6 +13,7 @@ import re
 import httpx
 from mcp.server.fastmcp import FastMCP
 
+from common.health import Readiness, check_github_app
 from common.telemetry import traced
 
 API = "https://api.github.com"
@@ -159,6 +160,14 @@ def get_pr(repo: str, pr_number: int) -> dict:
     head = p["head"]
     return {"number": p["number"], "title": p["title"], "head_sha": head["sha"], "head_ref": head["ref"],
             "clone_url": head["repo"]["clone_url"], "state": p["state"]}  # fmt: skip
+
+
+_readiness = Readiness({"github_app": check_github_app})
+
+
+@mcp.custom_route("/ready", methods=["GET"])
+async def ready(_request):  # readiness: tools / workspace / credentials (common/health.py)
+    return await _readiness.response()
 
 
 @mcp.custom_route("/health", methods=["GET"])

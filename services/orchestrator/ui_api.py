@@ -73,7 +73,21 @@ def ui_config() -> dict:
 
 @router.get("/runs")
 def list_runs(repo: str, user: str = Depends(current_user_dep())) -> list[dict]:
-    keep = ("scan_id", "mode", "status", "decision", "counts", "pr_number", "saved_at", "override", "errors")
+    keep = (
+        "scan_id",
+        "mode",
+        "status",
+        "decision",
+        "counts",
+        "pr_number",
+        "saved_at",
+        "override",
+        "errors",
+        "error_code",
+        "failed_step",
+        "duration_ms",
+        "complete",
+    )
     return [{k: r.get(k) for k in keep} for r in get_store().list_runs(repo)]
 
 

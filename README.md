@@ -67,6 +67,7 @@ Without Docker, start the services with `uvicorn` / `python -m` (see `docker-com
 | Grafana | http://localhost:3001: user `admin`, password `GRAFANA_ADMIN_PASSWORD` in `.env`. Explore → Tempo → TraceQL `{ name = "scan.run" }` |
 | Prometheus | http://localhost:9090: for example `sum by (mode,status) (increase(cg_scans_total[1h]))` |
 | Logs | Grafana → Explore → Loki: `{container=~".+"} \| scan_id="scan-..."` for one scan; **Open trace** on any line |
+| Errors and health | Each service has `/health` (liveness) and `/ready` (dependencies, error codes only). Prometheus `probe_success == 0` lists anything down. Error codes are explained in [monitoring/error_catalogue.md](monitoring/error_catalogue.md) |
 | Query pack | [monitoring/queries/queries.yaml](monitoring/queries/queries.yaml); run `python monitoring/queries/check_queries.py` to check it |
 
 Configuration lives in [monitoring/](monitoring/). The guides are in [study/v11_monitoring](study/v11_monitoring/).

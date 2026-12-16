@@ -111,4 +111,6 @@ async def health(_request):  # liveness probe for Docker / Container Apps (not a
 
 
 if __name__ == "__main__":
-    mcp.run(transport="streamable-http")
+    from common.telemetry import run_mcp_server
+
+    run_mcp_server(mcp, "analysis-mcp")

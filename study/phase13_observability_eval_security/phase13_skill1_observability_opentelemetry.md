@@ -1,5 +1,7 @@
 # Phase 13 · Skill 1: Observability with OpenTelemetry and Azure Monitor
 
+> **v1.1 note (16 Dec 2026):** CodeGuardian now exports telemetry over OTLP to Prometheus, Tempo and Grafana instead of Azure Monitor. Levels 1 to 3 below still apply. **Level 4 (section 5) is superseded** by [v1.1 Phase 13 · OpenTelemetry, Prometheus, Tempo and Grafana](../v11_monitoring/phase13_skill1_otel_prometheus_tempo_grafana.md), which matches the code.
+
 > **Where this skill is used in CodeGuardian**
 > - **Phase 13** (main use): telemetry in every service, custom metrics, the workbook, alerts.
 > - **Phase 9** (first contact): one correlation id (`scan_id`) and one trace across all A2A hops.

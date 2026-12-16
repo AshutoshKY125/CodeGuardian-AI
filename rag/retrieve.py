@@ -43,14 +43,23 @@ def _filter(language: str | None, cwe_id: str | None) -> str | None:
 def retrieve(
     query: str, language: str | None = "python", k: int = 5, cwe_id: str | None = None
 ) -> list[Passage]:
-    vec = embed_texts([query])[0]
-    results = search_client().search(
-        search_text=query,
-        vector_queries=[VectorizedQuery(vector=vec, k_nearest_neighbors=max(k, 10), fields="content_vector")],
-        filter=_filter(language, cwe_id),
-        select=["content", "source", "url", "title", "cwe_id", "owasp_id"],
-        top=k,
-    )
+    from common.config import get_settings
+    from common.telemetry import rag_empty, rag_latency_ms, set_attrs, span, timed
+
+    index = get_settings().search_index
+    with span("rag.retrieve", index=index, k=k, cwe=cwe_id) as sp, timed(rag_latency_ms, index=index):
+        vec = embed_texts([query])[0]
+        vq = VectorizedQuery(vector=vec, k_nearest_neighbors=max(k, 10), fields="content_vector")
+        results = list(search_client().search(
+            search_text=query,
+            vector_queries=[vq],
+            filter=_filter(language, cwe_id),
+            select=["content", "source", "url", "title", "cwe_id", "owasp_id"],
+            top=k,
+        ))  # fmt: skip
+        set_attrs(sp, hits=len(results))
+    if not results:
+        rag_empty.add(1, {"index": index})
     return [
         Passage(
             content=r["content"],

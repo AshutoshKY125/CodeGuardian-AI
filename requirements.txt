@@ -23,4 +23,11 @@ azure-cosmos>=4.8
 azure-storage-blob>=12.23
 azure-keyvault-secrets>=4.9
 azure-ai-projects>=2.0  # Phase 11: Foundry Agent Service
-azure-monitor-opentelemetry>=1.6  # Phase 13: App Insights
+
+# Observability (Phase 13): OTLP -> OTel Collector -> Prometheus + Tempo -> Grafana
+opentelemetry-sdk==1.45.3
+opentelemetry-exporter-otlp-proto-http==1.45.3
+opentelemetry-instrumentation-fastapi==0.66b3
+opentelemetry-instrumentation-asgi==0.66b3
+opentelemetry-instrumentation-httpx==0.66b3
+opentelemetry-instrumentation-requests==0.66b3

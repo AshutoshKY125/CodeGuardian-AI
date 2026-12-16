@@ -62,13 +62,82 @@ Each phase has an **exit checkpoint**. Do not start the next phase until the che
 | 10 | **PR gate** | GitHub App (PRs read/write, checks read/write, contents read); `POST /webhooks/github` verifies HMAC first and deduplicates by delivery id; check run *CodeGuardian AI*; PR-mode graph; gate policy in code; annotations, review, branch protection; audited override | A PR with SQL injection is **blocked**; a PR that only changes docs is **approved** |
 | 11 | **Foundry and MAF** | 11A: `report-validator` on Foundry Agent Service with the repo-mcp tool and tracing, called from the orchestrator. 11B: PR Gate rebuilt on MAF; sequential and concurrent workflows; one-page comparison with LangGraph | The orchestrator uses the Foundry agent; the comparison doc is written |
 
-### Stage 6: Deploy, harden, present
+### Stage 6: Deploy
 
 | # | Phase | Key tasks | Exit checkpoint |
 |---|---|---|---|
-| 12 | **Containerise and deploy** | Slim images, non-root, pinned dependencies, `/health`; analysis image bundles the scanners; `az acr build` tagged with the commit; orchestrator is external, the rest internal; MI and KV secretrefs; scale 1 to 5; one deploy script or Bicep | A real PR triggers the deployed system; logs appear in Log Analytics |
-| 13 | **Observability, hardening, eval** | OpenTelemetry to App Insights; workbook (scans per day, duration, block rate, rejection rate, tokens per scan); precision, recall and F1 per prompt version; prompt-injection test; budget alert | Success criteria met, or the gaps are listed |
-| 14 | **Demo and handover** | README, a 20-minute demo (scan, blocked PR, approved PR, memory, A2A trace, dashboard), design note, clean up resources | Submission checklist complete |
+| 12 | **Containerise and deploy** | Slim images, non-root, pinned dependencies, `/health`; analysis image bundles the scanners; `az acr build` tagged with the commit; orchestrator is external, the rest internal; KV secretrefs; scale 1 to 5; one deploy script. **Run on demo day only** (see 3.1): rebuild, deploy, point the GitHub App webhook at the FQDN | A real PR triggers the deployed system |
+
+### Stage 7: Monitoring and observability (v1.1, Prometheus + Grafana instead of Azure Monitor)
+
+| # | Phase | Key tasks | Exit checkpoint |
+|---|---|---|---|
+| 13 | **Telemetry foundation** | One `setup_telemetry(service)` in `common/telemetry.py`: OpenTelemetry SDK with **OTLP** exporters → OTel Collector. `service.name` = role name. Auto-instrument FastAPI and httpx (W3C `traceparent` on A2A and MCP calls); custom spans from spec 7.5; all 17 metrics from 7.3 (`cg.*` → Prometheus `cg_*`). Low-cardinality labels, 100% sampling, no code, prompts or secrets in attributes | One scan shows as **one trace** across orchestrator, scanner, validator, report and report-validator in Grafana (Tempo); `cg_*` metrics are queryable in Prometheus |
+| 14 | **Structured logging and Loki** | JSON schema from 7.4 (`ts, level, service, event, trace_id, scan_id, agent, step, tool, duration_ms, tokens_in/out, error_code`); a filter adds the context automatically; step start/end and every tool/LLM call logged with duration and tokens. Container stdout → **Grafana Alloy → Loki** (30-day retention). Six reference queries rewritten from KQL to **LogQL/PromQL** plus three of our own, saved in `monitoring/queries/` | Filter any container's logs by `scan_id` in Grafana and jump from a log line to its trace |
+| 15 | **Error tracking and diagnostics** | Error taxonomy (7.9) as typed exceptions with codes; `record_exception` on spans; retry with exponential backoff and a `cg_retries_total` metric, then fail closed; runs store `status, error_code, failed_step, duration`; `/health` + `/ready` on every service; **blackbox exporter** probes `/health` (replaces the App Insights availability test); `monitoring/error_catalogue.md` | Three forced errors (MCP down, bad deployment name, bad webhook signature) each show as a classified error with trace, run record and log line |
+| 16 | **Five Grafana dashboards** | Platform Health, Agent Performance, LLM Usage and Cost, PR Gate and Quality, Errors and Logs (spec 7.6). Variables for time range, service, repository; green/amber/red thresholds; a service graph from Tempo; links from errors to traces. **Provisioned as code** in `monitoring/grafana/` (datasources and dashboard JSON) plus a Viewer-role user. Screenshots after 10 scans and 3 PRs | All five dashboards show live data; "what failed in the last hour, why, and for which repo?" is answerable from the dashboards alone |
+| 17 | **Alerts, SLOs and incident response** | Grafana-managed alert rules for all 11 alerts in 7.7 (PromQL and LogQL), provisioned as code; a contact point (webhook receiver plus email or Teams/Discord if available); SLO recording rules and tiles (7.8); `monitoring/runbook.md`; 4-scenario fault-injection drill and a post-incident review | Every drill scenario fires an alert that reaches the contact point; the runbook leads to the fix |
+
+### Stage 8: Harden, evaluate, present
+
+| # | Phase | Key tasks | Exit checkpoint |
+|---|---|---|---|
+| 18 | **Hardening, cost, evaluation** | Re-run the evaluation; prompt-injection attempt logged as a `security` event; per-scan token budget enforced and visible on the cost dashboard; Azure budget alert (part of the daily bootstrap); telemetry-hygiene test asserting no secrets or code in logs and spans | Success criteria met, or the gaps listed |
+| 19 | **Demo and handover** | README with a monitoring section; update `presentation.html` to a **25-minute** demo: scan, blocked PR, approved PR, memory, trace in Grafana, dashboards, **live fault injection with the alert firing and the runbook followed**; design note, including what monitoring revealed | Submission checklist complete |
+
+### 3.1 Revision 1.1 decisions
+
+**Azure Monitor → open-source stack.** The v1.1 document specifies Azure Monitor. We implement the same specification with Prometheus and Grafana:
+
+| v1.1 document (Azure) | Our implementation |
+|---|---|
+| Azure Monitor OpenTelemetry distro | OpenTelemetry SDK + OTLP → **OTel Collector** |
+| App Insights metrics, `AppMetrics` | **Prometheus** (scraped from the collector) |
+| App Insights traces, application map, transaction search | **Tempo** (traces, service graph) shown in Grafana |
+| Log Analytics, `ContainerAppConsoleLogs_CL`, KQL | **Loki** via **Grafana Alloy**, LogQL |
+| Azure Workbooks or Managed Grafana | **Grafana** dashboards provisioned from JSON |
+| Alert rules and action groups | **Grafana alerting**: rules and contact points |
+| Availability test | **Blackbox exporter** probing `/health` |
+| Live Metrics | Grafana panels with 5 s refresh |
+| Monitoring Reader role | Grafana **Viewer** user |
+| Query pack / workbook templates in `infra/monitoring/` | `monitoring/queries/`, `monitoring/grafana/`, `monitoring/alerts/` |
+
+The whole monitoring stack runs in `docker-compose.monitoring.yml` next to the app, so it **does not depend on Azure** and survives the nightly wipe. Its data lives in local Docker volumes. If the app is deployed to Container Apps, the collector address becomes a config value. Running the stack in ACA is a stretch goal.
+
+**Azure resources are deleted every night.** Everything in Azure must be rebuildable with one command:
+
+- `infra/bootstrap_daily.sh` is idempotent. It creates:
+  - AI Services (Foundry) with the `chat` (gpt-4.1) and `embed` (text-embedding-3-small) deployments
+  - AI Search
+  - Cosmos DB (serverless) with the `codeguardian` database and its containers
+  - a Storage account with the `reports` container
+  - Key Vault
+  - a budget alert
+- It then writes endpoints and keys into the local `.env` without printing them, re-creates the search index, runs `rag/ingest.py`, and runs a smoke test.
+- Target: about 15 minutes, unattended after `az login`.
+- **Unaffected by the wipe:**
+  - the GitHub App and the sandbox repo
+  - local Docker images and volumes
+  - the monitoring stack and its history
+- **Lost every night:**
+  - Cosmos memory (false-positive feedback and run history)
+  - Blob reports
+  - the search index
+
+  Bootstrap re-seeds the index. A `--seed-demo` option replays a few scans so the History tab and dashboards aren't empty.
+- Container Apps deployment (Phase 12) runs **only on demo day**, after bootstrap, via `infra/deploy.sh`.
+
+**Order of work (step by step):**
+
+0. ✅ **Daily bootstrap script.** Recreate Azure today and confirm the existing system works again (done 16 Dec).
+1. ✅ Phase 13: OTel → Collector → Prometheus + Tempo, and the monitoring compose file with Grafana (done 16 Dec).
+2. Phase 14: logs → Alloy → Loki.
+3. Phase 15: error taxonomy, retries, `/ready`, blackbox.
+4. Phase 16: five dashboards.
+5. Phase 17: alerts, SLOs, runbook, drill.
+6. Phase 18: hardening and evaluation re-run.
+7. Phase 19: presentation and demo update.
+8. Phase 12: final deploy (demo day).
 
 ## 4. Gate policy (implemented in code, tested in unit tests)
 
@@ -108,9 +177,14 @@ Each phase has an **exit checkpoint**. Do not start the next phase until the che
 
 ## 7. Definition of done
 
-- [ ] All services deployed to Azure Container Apps from ACR by one script
+- [x] `infra/bootstrap_daily.sh` rebuilds all Azure resources and `.env` in one run
+- [ ] All services deployed to Azure Container Apps from ACR by one script (demo day)
 - [ ] HTML, PDF and JSON reports for the seeded repo pass the Report Validator
 - [ ] Blocked and approved PRs visible in GitHub with branch protection on
 - [ ] Evaluation sheet meets the targets above
-- [ ] Design note including the LangGraph vs MAF comparison
-- [ ] 20-minute demo rehearsed
+- [ ] One end-to-end trace per scan in Grafana/Tempo; structured logs in Loki joined by `trace_id` and `scan_id`
+- [ ] Five Grafana dashboards with live data; 11 alert rules; SLO tiles; runbook and error catalogue
+- [ ] Incident drill (4 scenarios) recorded with detection and recovery times
+- [ ] Telemetry contains no secrets, source code or personal data (tested)
+- [ ] Design note including the LangGraph vs MAF comparison and monitoring lessons
+- [ ] 25-minute demo rehearsed, including live fault injection

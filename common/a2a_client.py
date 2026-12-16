@@ -31,6 +31,15 @@ class AgentCallError(RuntimeError):
         self.agent, self.skill, self.reason, self.retryable = agent, skill, reason, retryable
 
 
+def _error_code(reason: str) -> str:
+    """Map a failure reason to the error taxonomy (spec 7.9); low-cardinality metric label."""
+    if reason.startswith("timeout"):
+        return "TOOL_TIMEOUT"
+    if reason.startswith(("transport", "http 50")):
+        return "A2A_UNREACHABLE"
+    return "A2A_ERROR"
+
+
 class _Bearer(httpx.Auth):
     def __init__(self, token: str) -> None:
         self.token = token
@@ -97,6 +106,9 @@ class A2AAgentClient:
             log.warning("a2a %s.%s attempt=%d failed: %s", self.name, skill, attempt, last.reason)
             if not last.retryable or attempt == self.max_attempts:
                 break
+            from common.telemetry import retries_total
+
+            retries_total.add(1, {"component": self.name, "error_code": _error_code(last.reason)})
             await asyncio.sleep(1 + random.random())  # noqa: S311 - jitter, not crypto
         assert last is not None
         raise last

@@ -103,6 +103,24 @@ def _json_payload(message: Message) -> str:
     raise ValueError("no JSON text part in message")
 
 
+# Span names from the monitoring spec (7.5), one per agent step.
+SKILL_SPAN = {"scan_files": "agent.scan", "scan_diff": "agent.scan", "validate_findings": "agent.validate",
+              "build_report": "agent.report", "validate_report": "agent.validate_report",
+              "decide_pr": "gate.decide", "publish_result": "gate.publish"}  # fmt: skip
+
+
+def _result_attrs(result: BaseModel) -> dict:
+    """Counts and outcomes only (never content) for the step span."""
+    d, out = result.model_dump(mode="json"), {}
+    for key in ("findings", "validated", "rejected", "suppressed", "defects", "blocking"):
+        if isinstance(d.get(key), list):
+            out[f"{key}_count"] = len(d[key])
+    for key in ("approved", "complete", "decision", "files_scanned"):
+        if isinstance(d.get(key), str | bool | int):
+            out[key] = d[key]
+    return out
+
+
 class SkillExecutor(AgentExecutor):
     def __init__(self, name: str, skills: dict[str, Skill]) -> None:
         self.skills = skills
@@ -135,8 +153,15 @@ class SkillExecutor(AgentExecutor):
                 await updater.reject(updater.new_agent_message([Part(text="input failed schema validation")]))
                 return
             await updater.start_work()
+            from common.telemetry import service_name, set_attrs, span, step_duration_ms, timed
+
+            skill_id = str(meta.get("skill"))
             try:
-                result = await skill.fn(payload)
+                with (span(SKILL_SPAN.get(skill_id, f"agent.{skill_id}"), scan_id=meta.get("scan_id"),
+                           skill=skill_id, agent=service_name()) as sp,
+                      timed(step_duration_ms, agent=service_name(), step=skill_id)):  # fmt: skip
+                    result = await skill.fn(payload)
+                    set_attrs(sp, **_result_attrs(result))
             except InputRejected as exc:
                 await updater.reject(updater.new_agent_message([Part(text=str(exc)[:300])]))
                 return
@@ -160,12 +185,12 @@ def build_a2a_app(name: str, description: str, skills: dict[str, Skill], version
     setup_logging(get_settings().log_level)
     from common.telemetry import init_telemetry
 
-    init_telemetry(name)
     card = build_card(name, description, skills, version)
     handler = DefaultRequestHandler(
         agent_executor=SkillExecutor(name, skills), task_store=InMemoryTaskStore(), agent_card=card
     )
     app = FastAPI(title=name, version=version)
+    init_telemetry(name, app)  # traces incoming A2A calls, continuing the orchestrator's trace
 
     @app.middleware("http")
     async def require_token(request: Request, call_next):

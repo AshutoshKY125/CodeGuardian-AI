@@ -109,6 +109,13 @@ Every guide has the same shape: *why it exists → Level 1 foundations → Level
 - [ ] [Skill 4 · Infrastructure as Code (Bicep) and CI/CD](phase12_deploy/phase12_skill4_iac_bicep_and_cicd.md)
 - [ ] Checkpoint: a real PR triggers the deployed system
 
+### v1.1 monitoring track (Prometheus + Grafana; replaces Azure Monitor)
+- [ ] [Phase 13 · Telemetry with OpenTelemetry, Prometheus, Tempo and Grafana](v11_monitoring/phase13_skill1_otel_prometheus_tempo_grafana.md)
+- [ ] Phase 14 · Structured logging with Loki *(written when Phase 14 is built)*
+- [ ] Phase 15 · Error tracking *(to come)*
+- [ ] Phase 16 · Grafana dashboards *(to come)*
+- [ ] Phase 17 · Alerts, SLOs, incident response *(to come)*
+
 ### Phase 13: Observability, evaluation, security
 - [ ] [Skill 1 · Observability with OpenTelemetry](phase13_observability_eval_security/phase13_skill1_observability_opentelemetry.md)
 - [ ] [Skill 2 · LLM and agent evaluation](phase13_observability_eval_security/phase13_skill2_llm_evaluation.md)

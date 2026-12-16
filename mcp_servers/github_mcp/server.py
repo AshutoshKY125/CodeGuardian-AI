@@ -13,6 +13,8 @@ import re
 import httpx
 from mcp.server.fastmcp import FastMCP
 
+from common.telemetry import traced
+
 API = "https://api.github.com"
 MAX_ANNOTATIONS_PER_CALL = 50  # GitHub Checks API limit
 _REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
@@ -56,6 +58,7 @@ def _call(repo: str, method: str, url: str, **kw) -> dict | list:
 
 
 @mcp.tool()
+@traced("github.api")
 def get_pr_files(repo: str, pr_number: int) -> list[dict] | dict:
     """List changed files of a PR: [{filename, status, additions, deletions}] (paginated, max 3000)."""
     files, page = [], 1
@@ -73,6 +76,7 @@ def get_pr_files(repo: str, pr_number: int) -> list[dict] | dict:
 
 
 @mcp.tool()
+@traced("github.api")
 def get_pr_diff(repo: str, pr_number: int, max_chars: int = 500_000) -> str:
     """Unified diff of a PR (truncated to max_chars)."""
     with _client(repo, "application/vnd.github.diff") as c:
@@ -81,6 +85,7 @@ def get_pr_diff(repo: str, pr_number: int, max_chars: int = 500_000) -> str:
 
 
 @mcp.tool()
+@traced("github.api")
 def create_check_run(repo: str, head_sha: str, name: str = "CodeGuardian AI") -> dict:
     """Create a check run in_progress on a commit. Returns {id, ...}."""
     body = {"name": name, "head_sha": head_sha, "status": "in_progress"}
@@ -88,6 +93,7 @@ def create_check_run(repo: str, head_sha: str, name: str = "CodeGuardian AI") ->
 
 
 @mcp.tool()
+@traced("github.api")
 def update_check_run(
     repo: str,
     check_run_id: int,
@@ -112,6 +118,7 @@ def update_check_run(
 
 
 @mcp.tool()
+@traced("github.api")
 def submit_review(repo: str, pr_number: int, event: str, body: str) -> dict:
     """Submit a PR review. event: APPROVE | REQUEST_CHANGES | COMMENT."""
     if event not in {"APPROVE", "REQUEST_CHANGES", "COMMENT"}:
@@ -122,6 +129,7 @@ def submit_review(repo: str, pr_number: int, event: str, body: str) -> dict:
 
 
 @mcp.tool()
+@traced("github.api")
 def post_comment(repo: str, pr_number: int, body: str) -> dict:
     """Post a comment on the PR conversation."""
     return _call(
@@ -130,6 +138,7 @@ def post_comment(repo: str, pr_number: int, body: str) -> dict:
 
 
 @mcp.tool()
+@traced("github.api")
 def list_open_prs(repo: str) -> list[dict] | dict:
     """Open pull requests: [{number, title, head_sha, head_ref, clone_url, author, updated_at}] (max 30)."""
     res = _call(repo, "GET", f"/repos/{_repo(repo)}/pulls", params={"state": "open", "per_page": 30})
@@ -141,6 +150,7 @@ def list_open_prs(repo: str) -> list[dict] | dict:
 
 
 @mcp.tool()
+@traced("github.api")
 def get_pr(repo: str, pr_number: int) -> dict:
     """One pull request: {number, title, head_sha, head_ref, clone_url, state}."""
     p = _call(repo, "GET", f"/repos/{_repo(repo)}/pulls/{pr_number}")
@@ -159,4 +169,6 @@ async def health(_request):  # liveness probe for Docker / Container Apps (not a
 
 
 if __name__ == "__main__":
-    mcp.run(transport="streamable-http")
+    from common.telemetry import run_mcp_server
+
+    run_mcp_server(mcp, "github-mcp")

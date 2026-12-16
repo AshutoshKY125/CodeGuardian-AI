@@ -52,8 +52,9 @@ class Settings(BaseSettings):
     github_private_key_path: str = ""  # local dev: path to the downloaded .pem
     github_token: SecretStr | None = None  # local dev: fine-grained PAT for experiments
 
-    # Observability
-    applicationinsights_connection_string: SecretStr | None = None
+    # Observability (Phase 13): OTLP/HTTP collector endpoint; blank = telemetry off (tests, scripts)
+    otel_exporter_otlp_endpoint: str = ""
+    deploy_env: str = "local"
 
     # MCP servers
     repo_mcp_url: str = "http://localhost:8101/mcp"

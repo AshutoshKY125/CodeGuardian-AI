@@ -1,0 +1,16 @@
+# Prometheus (Phase 13): scrapes the collector (application metrics) and the monitoring stack itself.
+# Tempo's metrics-generator remote-writes service-graph and span metrics here (--web.enable-remote-write-receiver).
+global:
+  scrape_interval: 10s
+  evaluation_interval: 10s
+
+scrape_configs:
+  - job_name: otel-collector          # all cg_* application metrics
+    honor_labels: true                # keep job/instance derived from service.name
+    static_configs: [{ targets: ["otel-collector:8889"] }]
+  - job_name: otel-collector-self
+    static_configs: [{ targets: ["otel-collector:8888"] }]
+  - job_name: prometheus
+    static_configs: [{ targets: ["localhost:9090"] }]
+  - job_name: tempo
+    static_configs: [{ targets: ["tempo:3200"] }]

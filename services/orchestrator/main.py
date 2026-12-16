@@ -28,6 +28,7 @@ from pydantic import BaseModel, Field, HttpUrl
 from common.config import get_settings
 from common.logging import get_logger, setup_logging
 from common.storage import get_store
+from common.telemetry import feedback_total, root_span, setup_telemetry, span
 from services.orchestrator.graph import build_graph
 
 log = get_logger("api")
@@ -37,9 +38,6 @@ ACCEPTED_RISK_MAX_DAYS = 180
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     setup_logging(get_settings().log_level)
-    from common.telemetry import init_telemetry
-
-    init_telemetry("orchestrator")
     # InMemorySaver: runs survive only while the process lives. Swap for a durable saver
     # (SQLite / Postgres / Cosmos) before relying on overrides across restarts.
     app.state.graph = build_graph(checkpointer=InMemorySaver())
@@ -47,6 +45,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="CodeGuardian AI orchestrator", version="0.1.0", lifespan=lifespan)
+setup_telemetry("orchestrator", app)  # before start-up: instrumentation adds ASGI middleware
 
 from fastapi.responses import RedirectResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
@@ -117,18 +116,25 @@ async def start_graph_run(request: dict, background: BackgroundTasks | None = No
         "errors": [],
         "status": "running",
     }
+    # PR runs start inside the webhook.github root span (webhook.py), so they nest under it;
+    # full scans start a new trace: one trace per scan (spec 7.5).
+    nested = request.get("mode") == "pr"
     if background is not None:
-        background.add_task(_run, scan_id, state)
+        background.add_task(_run, scan_id, state, nested)
     else:
-        asyncio.get_running_loop().create_task(_run(scan_id, state))
+        asyncio.get_running_loop().create_task(_run(scan_id, state, nested))
     return scan_id
 
 
-async def _run(scan_id: str, state: dict | Command) -> None:
-    try:
-        await app.state.graph.ainvoke(state, _config(scan_id))
-    except Exception:  # the graph already fails closed; this is a last-resort log
-        log.exception("graph run %s crashed", scan_id)
+async def _run(scan_id: str, state: dict | Command, nested: bool = False) -> None:
+    resume = isinstance(state, Command)
+    attrs = {} if resume else {"repository": state.get("repo"), "mode": state.get("mode"),
+                               "ref": state.get("ref"), "pr_number": state.get("pr_number")}  # fmt: skip
+    with (span if nested else root_span)("scan.override" if resume else "scan.run", scan_id=scan_id, **attrs):
+        try:
+            await app.state.graph.ainvoke(state, _config(scan_id))
+        except Exception:  # the graph already fails closed; this is a last-resort log
+            log.exception("graph run %s crashed", scan_id)
 
 
 @app.get("/health")
@@ -188,4 +194,6 @@ def feedback(req: FeedbackRequest, user: str = Depends(current_user)) -> dict:
     if req.decision == "accepted_risk":
         days = req.expires_in_days or 90
         item["expires_at"] = (datetime.now(UTC) + timedelta(days=days)).isoformat(timespec="seconds")
-    return store.add_feedback(req.repo, item)
+    saved = store.add_feedback(req.repo, item)
+    feedback_total.add(1, {"type": req.decision})
+    return saved

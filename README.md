@@ -56,6 +56,32 @@ docker compose up --build                                # every service; API at
 
 Without Docker, start the services with `uvicorn` / `python -m` (see `docker-compose.yml` for the ports). Set `AGENT_TRANSPORT=local` to run all agents in one process.
 
+### Monitoring (Phase 13+)
+
+`docker compose up -d` also starts the monitoring stack. Every service exports OpenTelemetry traces and metrics to an OTel Collector, which sends traces to Tempo and metrics to Prometheus.
+
+| What | URL |
+|---|---|
+| Grafana | http://localhost:3001: user `admin`, password `GRAFANA_ADMIN_PASSWORD` in `.env`. Explore → Tempo → TraceQL `{ name = "scan.run" }` |
+| Prometheus | http://localhost:9090: for example `sum by (mode,status) (increase(cg_scans_total[1h]))` |
+
+Configuration lives in [monitoring/](monitoring/). The guide is [study/v11_monitoring](study/v11_monitoring/phase13_skill1_otel_prometheus_tempo_grafana.md).
+
+### Daily start (the shared subscription deletes our Azure resources every night)
+
+Run this once each day after `az login`. It is idempotent and takes about 10–15 minutes. It recreates the AI Services and model deployments, AI Search, Cosmos DB, Storage and Key Vault. It writes their endpoints and keys into `.env` without printing them, rebuilds the knowledge index, and checks every dependency.
+
+```powershell
+& "C:\Program Files\Git\bin\bash.exe" infra/bootstrap_daily.sh
+```
+```powershell
+docker compose up -d --force-recreate
+```
+
+`python infra/smoke_daily.py` re-checks chat, embeddings, Search, Cosmos and Blob at any time.
+
+The wipe deletes Cosmos memory (false-positive feedback and run history) and stored reports. It does not touch the GitHub App, the sandbox repo or local Docker images.
+
 ## Deploy to Azure
 
 1. Create the resources yourself ([study/00_resources_setup.md](study/00_resources_setup.md)) or with `bash infra/provision.sh`.

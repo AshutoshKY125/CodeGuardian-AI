@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import json
+import time
 from typing import Any
+from urllib.parse import urlparse
 
 from mcp import ClientSession
 from mcp.client.streamable_http import streamablehttp_client
@@ -15,10 +17,23 @@ class MCPToolError(RuntimeError):
 
 
 async def call_tool(url: str, name: str, args: dict[str, Any], timeout: float = 600) -> Any:
-    async with streamablehttp_client(url, timeout=timeout) as (read, write, _):
-        async with ClientSession(read, write) as session:
-            await session.initialize()
-            result = await session.call_tool(name, args)
+    """One MCP tool call, traced as `tool.call` (spec 7.5) and counted in cg.tool.calls{tool,status}."""
+    from common.telemetry import span, tool_calls, tool_duration_ms
+
+    server = (urlparse(url).hostname or "mcp").split(".")[0]
+    status, t0 = "error", time.perf_counter()
+    with span("tool.call", tool=name, mcp_server=server) as sp:
+        try:
+            async with streamablehttp_client(url, timeout=timeout) as (read, write, _):
+                async with ClientSession(read, write) as session:
+                    await session.initialize()
+                    result = await session.call_tool(name, args)
+            status = "error" if result.isError or _is_error_payload(result) else "ok"
+        finally:
+            ms = (time.perf_counter() - t0) * 1000
+            sp.set_attributes({"cg.status": status, "cg.duration_ms": round(ms)})
+            tool_calls.add(1, {"tool": name, "status": status})
+            tool_duration_ms.record(ms, {"tool": name})
     if result.isError:
         raise MCPToolError(f"{name}: {_text(result)[:500]}")
     if result.structuredContent is not None:
@@ -29,6 +44,11 @@ async def call_tool(url: str, name: str, args: dict[str, Any], timeout: float = 
         return json.loads(text)
     except json.JSONDecodeError:
         return text
+
+
+def _is_error_payload(result) -> bool:
+    sc = result.structuredContent
+    return isinstance(sc, dict) and "error" in sc
 
 
 def _text(result) -> str:

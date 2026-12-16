@@ -115,7 +115,9 @@ async def validate_one(repo: str, f: Finding, judge) -> tuple[Finding | None, st
             if attempt == 1:
                 raise ValidationFailed(f"judge failed for {f.id}: {exc}") from exc
     conf = min(max(v.confidence, 0.0), 1.0)
-    if not v.is_real or v.mitigated or conf < MIN_CONFIDENCE:
+    if v.mitigated:
+        return None, f"mitigated: {v.justification[:300]}"
+    if not v.is_real or conf < MIN_CONFIDENCE:
         return None, f"judge rejected: {v.justification[:300]}"
     sev = bounded_severity(f, v.severity, conf)
     if (
@@ -126,6 +128,15 @@ async def validate_one(repo: str, f: Finding, judge) -> tuple[Finding | None, st
     ):
         sev = Severity(next(s for s in Severity if s.rank == sev.rank - 1))
     return f.model_copy(update={"severity": sev, "confidence": conf, "validated": True}), ""
+
+
+def rejection_label(reason: str) -> str:
+    """Fixed label set for cg.validator.rejected (spec 7.3): not_real | no_evidence | mitigated."""
+    if reason.startswith("mitigated"):
+        return "mitigated"
+    if reason.startswith(("file not found", "evidence not found")):
+        return "no_evidence"
+    return "not_real"
 
 
 async def validate_findings(
@@ -146,11 +157,14 @@ async def validate_findings(
             return await validate_one(repo, f, judge)
 
     outcomes = await asyncio.gather(*(one(f) for f in todo))  # ValidationFailed propagates: fail closed
+    from common.telemetry import validator_rejected
+
     for f, (ok, reason) in zip(todo, outcomes, strict=True):
         if ok:
             result.validated.append(ok)
         else:
             result.rejected.append({"id": f.id, "reason": reason})
+            validator_rejected.add(1, {"reason": rejection_label(reason)})
     log.info("validated=%d rejected=%d suppressed=%d", len(result.validated), len(result.rejected),
              len(result.suppressed))  # fmt: skip
     return result

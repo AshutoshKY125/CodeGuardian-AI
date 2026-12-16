@@ -1,0 +1,35 @@
+# OpenTelemetry Collector (Phase 13): one entry point for all CodeGuardian telemetry.
+#   services --OTLP/HTTP :4318--> collector --> traces: Tempo (OTLP gRPC)
+#                                           --> metrics: Prometheus scrape endpoint :8889
+receivers:
+  otlp:
+    protocols:
+      grpc: { endpoint: 0.0.0.0:4317 }
+      http: { endpoint: 0.0.0.0:4318 }
+
+processors:
+  memory_limiter: { check_interval: 1s, limit_mib: 256 }
+  batch: { timeout: 2s }
+  # Defence in depth for telemetry hygiene (spec 7.12): drop attributes that must never be exported.
+  attributes/hygiene:
+    actions:
+      - { key: http.request.header.authorization, action: delete }
+      - { key: gen_ai.prompt, action: delete }
+      - { key: gen_ai.completion, action: delete }
+
+exporters:
+  otlp/tempo:
+    endpoint: tempo:4317
+    tls: { insecure: true }
+  prometheus:
+    endpoint: 0.0.0.0:8889
+    add_metric_suffixes: false            # keep catalogue names: cg.scans.total -> cg_scans_total
+    resource_to_telemetry_conversion: { enabled: true }   # service_name label on every series
+    enable_open_metrics: true             # exemplars (trace ids) on histograms
+
+service:
+  pipelines:
+    traces:  { receivers: [otlp], processors: [memory_limiter, attributes/hygiene, batch], exporters: [otlp/tempo] }
+    metrics: { receivers: [otlp], processors: [memory_limiter, batch], exporters: [prometheus] }
+  telemetry:
+    metrics: { level: basic }

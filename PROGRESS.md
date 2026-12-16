@@ -85,6 +85,58 @@ Setup: 9 containers (`docker compose`, orchestrator on **localhost:8080** becaus
   - The deploy context no longer uploads `.venv-maf`.
   - Bash path conversion for `az` and Python under Git Bash.
 
+## v1.1 Step 0: daily bootstrap (16 Dec 2026), done
+
+The shared subscription deletes our resources every night. `bash infra/bootstrap_daily.sh` (Git Bash, after `az login`) rebuilds them idempotently and then:
+- writes endpoints and keys into `.env` via `infra/set_env.py` (values are never printed);
+- re-ingests the RAG index;
+- runs `infra/smoke_daily.py` (chat, embed, search, cosmos, blob).
+
+The warm run took 57 s.
+
+Lessons from the first run:
+- **Soft delete.** `foundry-ashu` was soft-deleted, so the script now **recovers** it, and its deployments `gpt-4.1` and `text-embedding-3-small` come back with it.
+- **Model quota.** Subscription-wide GlobalStandard quota for `text-embedding-3-small` is 2000/2000 used. The script reuses any existing deployment of the model and only creates one if none exists.
+- **Key Vault name.** `kv-cgashu` is held in soft delete outside our view, so the vault is now `kv-cgashu01`.
+- **Git Bash paths.** Windows Python needs `cygpath -m` paths.
+- **Docker Desktop.** It failed to start because of a stale `%LOCALAPPDATA%\docker-secrets-engine\engine.sock`. The fix: quit Docker, rename the folder aside, start again. Never use "Reset to factory defaults".
+
+Verified after bootstrap:
+- the stack is healthy;
+- a full scan completed (13 findings, report built on the first pass, published);
+- `/api/prs` lists the sandbox PRs;
+- 43 tests pass.
+
+The wipe loses Cosmos memory (all findings show as *new* the next day) and Blob reports.
+
+## v1.1 Phase 13: telemetry foundation (16 Dec 2026), done
+
+**Pipeline:** OpenTelemetry SDK (OTLP/HTTP) → OTel Collector → Prometheus (metrics) + Tempo (traces, service graph) → Grafana on :3001, all in `docker-compose.yml`. Configuration is in `monitoring/`, provisioned as code.
+
+**Code changes:**
+- `common/telemetry.py`: setup, `span` / `root_span` / `traced` / `timed`, the 17 catalogue metrics, hygiene `_clean`, `run_mcp_server`.
+- `common/llm.py`: `LLMTelemetry` callback.
+- `common/mcp_client.py`: `tool.call`.
+- Agent step spans in `common/a2a_server.py`.
+- Node spans and run metrics in `graph.py`.
+- `webhook.github` root span and webhook metrics in `webhook.py`.
+- Validator rejection reasons, `rag.retrieve`, and `github.api` spans in `github-mcp`.
+
+**Tests:** 15 new in `tests/test_telemetry.py` and `test_common.py`; 58 pass.
+
+**Verified live:**
+- A full scan is one trace of 508 spans across 7 services.
+- The PR gate on PR #4 is one `webhook.github` trace across 8 services, including `github-mcp`.
+- `cg_*` metrics are in Prometheus: scans, durations, steps, tools, tokens and decisions.
+- Grafana reads both datasources.
+
+**Found and fixed:**
+- **Fail-closed gap.** When Cosmos disappeared mid-scan, the `fail` node crashed while saving the run, and the scan stayed "running" forever. `_save_run` now tolerates store errors (regression test added).
+- **False errors on 404 reads.** Cosmos 404 point reads were flagged as errors; a response hook marks them OK.
+- **Hygiene regex too broad.** It also dropped `error_code` (caught by a test).
+- **Span noise.** Per-message ASGI spans and A2A SDK internal spans are turned off; a trace went from 546 spans of mostly noise to useful ones.
+- **Mid-day wipe.** The admin's auto-delete also ran during the day, not only overnight. Key Vault is now opt-in (`WITH_KV=1`, date-stamped name), because every wipe soft-deletes the vault name for 90 days.
+
 ## Azure environment (shared subscription, Contributor on RG `Azure` only)
 
 Contributor can't create role assignments, so `infra/provision_shared.sh` uses a Key Vault in access-policy mode, service keys stored only in Key Vault (Container Apps secret refs), Cosmos data-plane RBAC (keyless), and ACR admin credentials kept in Key Vault. Resources: `acrcgashu`, `law-cgashu`, `appi-cgashu`, `cae-cgashu` (eastus), `id-cgashu`, `kv-cgashu`, file share `cgwork` on `stcodeguardashu`; apps are named `cgashu-*`. Reused: `Foundry-Ashu`, `srch-codeguard-ashu`, `cosmos-ashu`, `stcodeguardashu`. Deploy: `bash infra/deploy.sh` (one shared image + analysis image; YAML specs from `infra/deploy.py`).

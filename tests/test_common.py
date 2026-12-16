@@ -48,3 +48,18 @@ def test_suppressed_findings_are_not_marked_fixed():
 
     statuses, fixed = diff_findings([], {"fp-suppressed", "fp-gone"}, still_present={"fp-suppressed"})
     assert fixed == ["fp-gone"]
+
+
+def test_fail_node_survives_store_outage(monkeypatch):
+    """Fail closed even when Cosmos is unreachable: the fail node must still return BLOCK."""
+    import asyncio
+
+    from services.orchestrator import graph
+
+    class DownStore:
+        def save_run(self, *a, **k):
+            raise ConnectionError("cosmos down")
+
+    monkeypatch.setattr(graph, "get_store", lambda: DownStore())
+    out = asyncio.run(graph.fail({"scan_id": "s1", "repo": "o/r", "mode": "full", "errors": ["scan: boom"]}))
+    assert out["status"] == "failed" and out["decision"]["decision"] == "block"

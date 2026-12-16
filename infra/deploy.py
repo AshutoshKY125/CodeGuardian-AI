@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess  # noqa: S404 - fixed az argument lists only
 import sys
 import tempfile
@@ -70,8 +71,8 @@ def main() -> None:
     client_id = az("identity", "show", "--ids", identity_id, "--query", "clientId", "-o", "tsv")
     cae = json.loads(az("containerapp", "env", "show", "-g", rg, "-n", d["CAE"], "-o", "json"))
     domain, cae_id = cae["properties"]["defaultDomain"], cae["id"]
-    appi = az("monitor", "app-insights", "component", "show", "-g", rg, "-a", d["APPI"], "--query",
-              "connectionString", "-o", "tsv")  # fmt: skip
+    # Telemetry goes to an OTel Collector (Phase 13); set OTEL_COLLECTOR_URL when one runs in the environment.
+    otlp = os.environ.get("OTEL_COLLECTOR_URL", "")
     present = set(
         az("keyvault", "secret", "list", "--vault-name", kv_name, "--query", "[].name", "-o", "tsv").split()
     )
@@ -91,7 +92,7 @@ def main() -> None:
         "REPORT_CONTAINER": s.report_container,
         "GITHUB_APP_ID": s.github_app_id, "FEEDBACK_REVIEWERS": s.feedback_reviewers,
         "FOUNDRY_PROJECT_ENDPOINT": s.foundry_project_endpoint, "FOUNDRY_AGENT_ID": s.foundry_agent_id,
-        "APPLICATIONINSIGHTS_CONNECTION_STRING": appi,
+        "OTEL_EXPORTER_OTLP_ENDPOINT": otlp, "DEPLOY_ENV": "azure",
         "AGENT_TRANSPORT": "a2a", "CG_WORK_ROOT": "/work", "MCP_HOST": "0.0.0.0", "PORT": "8000",  # noqa: S104
         "LOG_LEVEL": "INFO",
         "REPO_MCP_URL": f"{fqdn('repo-mcp')}/mcp", "ANALYSIS_MCP_URL": f"{fqdn('analysis-mcp')}/mcp",

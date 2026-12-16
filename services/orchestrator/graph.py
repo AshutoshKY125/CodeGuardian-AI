@@ -24,6 +24,7 @@ from common.memory import active_suppressions, diff_findings, split_suppressed
 from common.models import Finding
 from common.report import Report
 from common.storage import get_store
+from common.telemetry import report_validation, set_attrs, span, step_duration_ms, timed
 from services.orchestrator import agents
 
 log = get_logger("orchestrator")
@@ -70,13 +71,24 @@ def guarded(name: str, fn):
 
     async def node(state: ScanState) -> dict[str, Any]:
         scan_id_var.set(state.get("scan_id"))
-        if time.time() > state.get("deadline", float("inf")):
-            return {"errors": [f"{name}: global time budget exceeded"]}
-        try:
-            return await fn(state)
-        except Exception as exc:
-            log.exception("node %s failed", name)
-            return {"errors": [f"{name}: {type(exc).__name__}: {str(exc)[:300]}"]}
+        retries = max(0, state.get("build_count", 0) - 1) if name == "build_report" else 0
+        node_span = span(
+            f"workflow.node.{name}", node=name, scan_id=state.get("scan_id"), retry_count=retries
+        )
+        with node_span as sp, timed(step_duration_ms, agent="orchestrator", step=name):
+            if time.time() > state.get("deadline", float("inf")):
+                set_attrs(sp, error_code="SCAN_TIMEOUT")
+                return {"errors": [f"{name}: global time budget exceeded"]}
+            try:
+                out = await fn(state)
+            except Exception as exc:
+                log.exception("node %s failed", name)
+                sp.record_exception(exc)
+                set_attrs(sp, status="error")
+                return {"errors": [f"{name}: {type(exc).__name__}: {str(exc)[:300]}"]}
+            if out.get("errors"):
+                set_attrs(sp, status="error")
+            return out
 
     return node
 
@@ -156,6 +168,7 @@ def _report_items(s: ScanState) -> list[dict]:
 async def validate_report(s: ScanState) -> dict:
     inp = ReportCheckInput(report=Report.model_validate(s["report_draft"]), repo=s["scan_id"])
     v = await agents.check_report(inp, **_call(s))
+    report_validation.add(1, {"result": "approved" if v.approved else "defects"})
     draft = s["report_draft"] | {"validation": v.model_dump()}
     return {"report_status": "approved" if v.approved else "defects", "report_defects": v.defects,
             "report_draft": draft}  # fmt: skip
@@ -215,9 +228,9 @@ async def human_review(s: ScanState) -> dict:
                 published["github"] = (await _publish_github(s, None, decision)).model_dump()
             except Exception as exc:  # the override is recorded even if GitHub is unreachable
                 published["github_error"] = str(exc)[:300]
-        _save_run(s | {"decision": decision, "override": override}, "completed", published)
+        _save_run(s | {"decision": decision, "override": override}, "completed", published, override=True)
         return {"override": override, "decision": decision, "status": "completed", "published": published}
-    _save_run(s, "completed", s.get("published", {}))
+    _save_run(s, "completed", s.get("published", {}), final=False)
     return {"status": "completed"}
 
 
@@ -248,26 +261,43 @@ async def fail(s: ScanState) -> dict:
             published["github"] = (await _publish_github(s, None, decision)).model_dump()
         except Exception as exc:
             published["github_error"] = str(exc)[:300]
-    _save_run(s | {"decision": decision}, "failed", published)
+    timeout = any("time budget" in e or "deadline" in e for e in s.get("errors") or [])
+    _save_run(s | {"decision": decision}, "timeout" if timeout else "failed", published, fail_closed=True)
     return {"decision": decision, "status": "failed", "published": published}
 
 
-def _save_run(s: dict, status: str, blobs: dict) -> None:
-    from common.telemetry import record_scan
+def _save_run(s: dict, status: str, blobs: dict, *, fail_closed: bool = False, override: bool = False,
+              final: bool = True) -> None:  # fmt: skip
+    """Persist the run and record its metrics. `final=False`: a human_review resume that changed
+    nothing (the scan metrics were already recorded when the run reached publish)."""
+    from common.telemetry import pr_time_to_decision_ms, record_decision, record_scan
 
+    mode = s.get("mode", "full")
     started = s.get("deadline", time.time()) - get_settings().scan_timeout_seconds
-    record_scan(mode=s.get("mode", "full"), status=status, duration_s=max(0.0, time.time() - started),
-                severity_counts=(s.get("report_draft") or {}).get("summary_counts"),
-                decision=(s.get("decision") or {}).get("decision"),
-                rejected=len(s.get("candidate_findings", [])) - len(s.get("validated_findings", [])),
-                )  # fmt: skip
-    get_store().save_run(s["repo"], {
-        "scan_id": s["scan_id"], "mode": s.get("mode"), "ref": s.get("ref"), "status": status,
+    elapsed = max(0.0, time.time() - started)
+    if override:
+        record_decision(None, override=True)
+    elif final:
+        record_scan(mode=mode, status=status, duration_s=elapsed, findings=s.get("validated_findings"))
+        if mode == "pr":
+            record_decision((s.get("decision") or {}).get("decision"), fail_closed=fail_closed)
+            pr_time_to_decision_ms.record(elapsed * 1000)
+    set_attrs(status=status, decision=(s.get("decision") or {}).get("decision"),
+              findings_count=len(s.get("validated_findings", [])))  # fmt: skip
+    run = {
+        "scan_id": s["scan_id"], "mode": s.get("mode"), "ref": s.get("ref"),
+        "status": "failed" if status == "timeout" else status,
         "pr_number": s.get("pr_number"), "head_sha": s.get("head_sha"),
         "decision": s.get("decision"), "override": s.get("override"), "errors": s.get("errors", []),
         "report_blobs": blobs, "build_count": s.get("build_count", 0),
         "counts": (s.get("report_draft") or {}).get("summary_counts"),
-    })  # fmt: skip
+    }  # fmt: skip
+    try:
+        get_store().save_run(s["repo"], run)
+    except Exception:
+        # Fail closed even when the store is down: the graph state still records the outcome and
+        # decision, so GET /scans/{id} reports it. Never let persistence crash the `fail` node.
+        log.exception("could not persist run %s (store unavailable)", s["scan_id"])
 
 
 # ----------------------------------------------------------------- routing

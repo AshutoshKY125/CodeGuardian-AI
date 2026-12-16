@@ -1,4 +1,5 @@
-# CodeGuardian AI - local multi-service stack (Phase 9).
+# CodeGuardian AI - local multi-service stack (Phase 9) + monitoring stack (Phase 13).
+#   Grafana http://localhost:3001 (admin / GRAFANA_ADMIN_PASSWORD from .env), Prometheus http://localhost:9090
 #   docker compose up --build        then  http://localhost:8080/docs (ORCHESTRATOR_HOST_PORT)
 # Secrets and Azure endpoints come from .env (az login does not work inside containers, so local
 # Compose runs use the optional keys in .env; Azure uses managed identity). Ports bind to 127.0.0.1.
@@ -23,6 +24,11 @@ x-agent-env: &agent-env
   PRGATE_A2A_URL: http://pr-gate-agent:8000
   MCP_HOST: 0.0.0.0
   PORT: "8000"
+  # Phase 13 telemetry: every service exports OTLP to the collector (traces -> Tempo, metrics -> Prometheus)
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+  OTEL_METRIC_EXPORT_INTERVAL: "10000"
+  OTEL_INSTRUMENTATION_A2A_SDK_ENABLED: "false"   # SDK-internal spans are noise; ours cover the agent steps
+  DEPLOY_ENV: local
 
 services:
   repo-mcp:
@@ -87,8 +93,61 @@ services:
     ports: ["127.0.0.1:${ORCHESTRATOR_HOST_PORT:-8080}:8000"]   # 8000 is often taken locally
     depends_on: [repo-mcp, scanner-agent, validator-agent, report-agent, report-validator-agent, pr-gate-agent]
 
+  # ---------------------------------------------------------------- monitoring (Phase 13+)
+  # No env_file here: the monitoring stack never sees application secrets.
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.120.0
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes: ["./monitoring/otel-collector.yaml:/etc/otelcol/config.yaml:ro"]
+    ports: ["127.0.0.1:4318:4318"]          # lets services run outside Docker export too
+    restart: unless-stopped
+    networks: [codeguardian]
+    depends_on: [tempo, prometheus]
+
+  tempo:
+    image: grafana/tempo:2.7.1
+    command: ["-config.file=/etc/tempo.yaml"]
+    user: "0"                                # writes to the named volume; local dev only
+    volumes: ["./monitoring/tempo.yaml:/etc/tempo.yaml:ro", "tempo-data:/var/tempo"]
+    ports: ["127.0.0.1:3200:3200"]
+    restart: unless-stopped
+    networks: [codeguardian]
+
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=30d
+      - --web.enable-remote-write-receiver   # Tempo service-graph / span metrics
+      - --enable-feature=exemplar-storage    # jump from a latency point to its trace
+    volumes: ["./monitoring/prometheus:/etc/prometheus:ro", "prometheus-data:/prometheus"]
+    ports: ["127.0.0.1:9090:9090"]
+    restart: unless-stopped
+    networks: [codeguardian]
+
+  grafana:
+    image: grafana/grafana:11.5.2
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports: ["127.0.0.1:${GRAFANA_HOST_PORT:-3001}:3000"]   # 3000 is often taken locally
+    restart: unless-stopped
+    networks: [codeguardian]
+    depends_on: [prometheus, tempo]
+
 volumes:
   work: {}
+  tempo-data: {}
+  prometheus-data: {}
+  grafana-data: {}
 
 networks:
   codeguardian: {}

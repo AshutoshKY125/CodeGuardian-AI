@@ -14,6 +14,7 @@
 #   7. waits for readiness, creates the Grafana viewer user, checks https://$VM_HOST/health.
 # VM creation (once): see deploy/vm/README.md.
 set -euo pipefail
+export MSYS_NO_PATHCONV=1 MSYS2_ENV_CONV_EXCL="*"   # Git Bash: keep Linux paths like /home/... unchanged
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"; cd "$ROOT"
 VM_HOST="${VM_HOST:-codeguardian-ashu.eastus.cloudapp.azure.com}"
 VM_KEY="${VM_KEY:-$HOME/.ssh/cg_ashu_vm}"

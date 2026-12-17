@@ -125,10 +125,12 @@ The wipe loses Cosmos memory (all findings show as *new* the next day) and Blob 
 1. Git Bash converted `/home/...` paths. Fixed with `MSYS_NO_PATHCONV`.
 2. The GitHub App key was unreadable by the containers' uid 10001. Docker Desktop on Windows hides file permissions, so it never showed locally. Every clone failed, **while `/ready` said `github_app: ok`**. Fixed: the deploy script installs the key for uid 10001, and readiness now signs an App JWT (regression test).
 
+**GitHub webhook connected (user approved):** the App's webhook URL is now `https://codeguardian-ashu.eastus.cloudapp.azure.com/webhooks/github`, with the secret set to `WEBHOOK_SECRET` via `PATCH /app/hook/config`. Verified: GitHub redelivered the PR #4 `opened` event → VM 202 → gate → check run **success "CodeGuardian AI: approve"** on PR #4. Real PR opens and pushes now trigger the gate automatically.
+
 **Open:**
-- The GitHub App webhook URL is still `https://example.com/placeholder`; it needs your OK to point it at the VM.
 - The VM bills per hour (`az vm deallocate` to pause).
-- The nightly clean-up may delete it.
+- The nightly clean-up may delete it (then recreate with `deploy/vm/README.md`).
+- While the VM is stopped, GitHub deliveries fail (they can be redelivered from the App settings).
 
 ## v1.1 Phase 19: end-to-end check, presentation and handover (17 Dec 2026), done
 

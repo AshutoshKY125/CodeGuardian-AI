@@ -101,6 +101,7 @@
     <tr><td>Where</td><td>Azure VM <code>vm-cg-ashu</code> (Ubuntu 24.04, D4s_v4, East US) · Docker Compose · Caddy HTTPS (Let's Encrypt) · only 443/8443 public</td></tr>
     <tr><td>Proof</td><td>All 34 end-to-end checks pass <b>on the VM</b> (proof table below) · full scan 33 s · PR blocked in 19 s, approved in 10 s</td></tr>
     <tr><td>Deploy or update</td><td><code>bash deploy/vm/deploy_vm.sh</code> (one script, repeatable)</td></tr>
+    <tr><td>GitHub</td><td>The App webhook points at <code>/webhooks/github</code> on the VM: opening or pushing to a PR runs the gate <b>automatically</b> (verified: PR #4 → check run "approve")</td></tr>
   </table>
 </section>
 
@@ -499,7 +500,7 @@
     <li>On GitHub, PR #1 shows the <b>CodeGuardian AI</b> check "in progress".</li>
     <li>When the app shows <span class="chip cr">BLOCK</span>, refresh GitHub.</li></ol>
     <div class="expect">Check <b>failed</b>, review <b>Changes requested</b> by the bot, annotations on the vulnerable lines. Gate decided in about 1 minute.</div>
-    <div class="say">Locally GitHub can't reach my laptop, so this button runs exactly what the signed webhook runs. The end-to-end check also proves the real webhook path, signature and dedupe included.</div></div>
+    <div class="say">On the Azure deployment GitHub calls the webhook itself: just open or update the PR and the check appears. On localhost GitHub can't reach my laptop, so this button runs exactly what the signed webhook runs.</div></div>
 
   <div class="card stop"><span class="time">⏱ 1 min</span><span class="scene-n">SCENE 5</span><b>A clean pull request is APPROVED</b>
     <ol class="steps"><li><b>Run security gate</b> on PR <b>#2 "Docs: usage section"</b>.</li></ol>

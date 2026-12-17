@@ -1,0 +1,209 @@
+{
+  "run": "2026-12-17 05:28 UTC",
+  "results": [
+    {
+      "area": "Platform",
+      "feature": "Liveness /health on all 9 services",
+      "status": "PASS",
+      "evidence": "9/9 return 200 (18s)"
+    },
+    {
+      "area": "Platform",
+      "feature": "Readiness /ready (Azure OpenAI, Search, Cosmos, Blob, tools, GitHub)",
+      "status": "PASS",
+      "evidence": "9/9 ready; dependencies checked: analysers, aoai, blob, cosmos, git, github_app, github_mcp, search, workspace (29s)"
+    },
+    {
+      "area": "Platform",
+      "feature": "A2A agent cards (5 agents, skills advertised)",
+      "status": "PASS",
+      "evidence": "scanner-agent: scan_files, scan_diff; validator-agent: validate_findings; report-agent: build_report; report-validator-agent: validate_report; pr-gate-agent: decide_pr, publish_result (10s)"
+    },
+    {
+      "area": "Platform",
+      "feature": "Web UI and presentation served",
+      "status": "PASS",
+      "evidence": "/ui/, presentation, app.js 200; default repo AshutoshKY125/codeguardian-sandbox (8s)"
+    },
+    {
+      "area": "Security",
+      "feature": "Caller identity required (no X-User \u2192 401)",
+      "status": "PASS",
+      "evidence": "POST /scans without identity \u2192 401 (2s)"
+    },
+    {
+      "area": "Security",
+      "feature": "Input validation (bad repo name, non-https URL)",
+      "status": "PASS",
+      "evidence": "repo '../etc' \u2192 422; repo_url file:// \u2192 422 (0s)"
+    },
+    {
+      "area": "Security",
+      "feature": "Webhook HMAC (X-Hub-Signature-256) over the raw body",
+      "status": "PASS",
+      "evidence": "forged signature \u2192 401; valid signature (ping) \u2192 202 {\"status\":\"pong\"} (0s)"
+    },
+    {
+      "area": "Security",
+      "feature": "Path safety in repo-mcp (traversal rejected)",
+      "status": "PASS",
+      "evidence": "read_file('../../etc', 'passwd') \u2192 rejected: path outside workspace (1s)"
+    },
+    {
+      "area": "Security",
+      "feature": "Reviewer role for overrides and suppressions",
+      "status": "PASS",
+      "evidence": "override by non-reviewer \u2192 403; false-positive by non-reviewer \u2192 403 (4s)"
+    },
+    {
+      "area": "Security",
+      "feature": "A2A service auth (agent rejects a call without the token)",
+      "status": "PASS",
+      "evidence": "unauthenticated JSON-RPC to validator-agent /a2a/jsonrpc \u2192 401 (0s)"
+    },
+    {
+      "area": "Full scan",
+      "feature": "Full scan completes (clone \u2192 analysers \u2192 LLM review \u2192 validate \u2192 report \u2192 publish)",
+      "status": "PASS",
+      "evidence": "scan-4be8fd7f9224 completed in 56 s; findings by severity {'critical': 5, 'major': 5, 'minor': 2, 'info': 1} (58s)"
+    },
+    {
+      "area": "Full scan",
+      "feature": "Findings carry file, line, severity, category, CWE (one schema)",
+      "status": "PASS",
+      "evidence": "13 findings, all with file/line/severity/category; 7 with CWE (2s)"
+    },
+    {
+      "area": "Full scan",
+      "feature": "HTML report (executive summary, findings, fixes)",
+      "status": "PASS",
+      "evidence": "15,737 bytes; contains ['Executive summary', 'CWE', 'fix'] (2s)"
+    },
+    {
+      "area": "Full scan",
+      "feature": "Run history, Blob report links, token use",
+      "status": "PASS",
+      "evidence": "history: status completed, complete True, 52156 ms, 23449 tokens (budget 150000) (3s)"
+    },
+    {
+      "area": "Full scan",
+      "feature": "Memory: findings compared with the previous run (new / existing / fixed)",
+      "status": "PASS",
+      "evidence": "statuses {'existing': 13} (Cosmos memory of earlier scans) (0s)"
+    },
+    {
+      "area": "Full scan",
+      "feature": "RAG: knowledge-base retrieval used for guidance",
+      "status": "PASS",
+      "evidence": "12 rag.retrieve spans in the scan trace (AI Search, index security-knowledge) (6s)"
+    },
+    {
+      "area": "Full scan",
+      "feature": "Prompt-injection attempt in scanned code logged as a security event",
+      "status": "PASS",
+      "evidence": "ignore-instructions at app/service.py:1 (2s)"
+    },
+    {
+      "area": "Full scan",
+      "feature": "Evaluation against ground truth (precision / recall)",
+      "status": "PASS",
+      "evidence": "precision 0.846, recall 0.917, vuln recall 1.0, F1 0.88 (targets \u2265 0.8) (0s)"
+    },
+    {
+      "area": "PR gate",
+      "feature": "Open PRs listed from GitHub (github-mcp)",
+      "status": "PASS",
+      "evidence": "3 open PRs: #4, #2, #1 (3s)"
+    },
+    {
+      "area": "PR gate",
+      "feature": "PR with vulnerabilities is BLOCKED (check run + review on GitHub)",
+      "status": "PASS",
+      "evidence": "PR #1 scan-4ff24da44dce: BLOCK in 38 s - 2 blocking finding(s) (42s)"
+    },
+    {
+      "area": "PR gate",
+      "feature": "Docs-only PR is APPROVED",
+      "status": "PASS",
+      "evidence": "PR #2 scan-43a02516eab5: APPROVE in 14 s - no findings (19s)"
+    },
+    {
+      "area": "PR gate",
+      "feature": "Check run published on GitHub with the gate's conclusion",
+      "status": "PASS",
+      "evidence": "PR #1 head bad1f58d: check run 'failure CodeGuardian AI: block' (1s)"
+    },
+    {
+      "area": "PR gate",
+      "feature": "Human-in-the-loop: blocked PR waits for an authorised reviewer",
+      "status": "PASS",
+      "evidence": "scan-4ff24da44dce status awaiting_review (next: human_review); override by non-reviewer \u2192 403 (not overridden) (4s)"
+    },
+    {
+      "area": "PR gate",
+      "feature": "Fail closed: PR scan of the wrong commit is BLOCKED",
+      "status": "PASS",
+      "evidence": "BLOCK - fail closed: prepare_repo: [VALIDATION_FAILED] checked-out commit a414fe00dcbd is not the PR head e9fb625ade24 (10s)"
+    },
+    {
+      "area": "Observability",
+      "feature": "One trace per scan across all services",
+      "status": "PASS",
+      "evidence": "trace c2de86770666: 531 spans, 7 services; span kinds ['scan.run', 'workflow.node.scan', 'agent.scan', 'tool.call', 'llm.call', 'rag.retrieve'] (0s)"
+    },
+    {
+      "area": "Observability",
+      "feature": "Structured JSON logs in Loki, joined by scan_id and trace_id",
+      "status": "PASS",
+      "evidence": "175 lines from 5 services; 175 carry the scan's trace_id (2s)"
+    },
+    {
+      "area": "Observability",
+      "feature": "Business metrics in Prometheus",
+      "status": "PASS",
+      "evidence": "8 metric families present; cg_scans_total = 7 since the last restart (18s)"
+    },
+    {
+      "area": "Observability",
+      "feature": "Six Grafana dashboards provisioned; all panel queries run",
+      "status": "PASS",
+      "evidence": "6 dashboards; 106 queries: 0 errors, 7 empty (214s)"
+    },
+    {
+      "area": "Observability",
+      "feature": "13 alert rules healthy; contact point receiving",
+      "status": "PASS",
+      "evidence": "13 rules, all healthy; firing now: ['Prompt-injection attempt', 'Token budget exceeded']; 28 deliveries held by alert-sink (4s)"
+    },
+    {
+      "area": "Observability",
+      "feature": "SLO recording rules evaluated",
+      "status": "PASS",
+      "evidence": "sli_orchestrator_availability 98.42%; sli_pr_decision_in_time 100.00%; sli_scans_ok 65.24%; sli_llm_success 99.53% (2s)"
+    },
+    {
+      "area": "Observability",
+      "feature": "Blackbox probes (liveness and readiness, 18 targets)",
+      "status": "PASS",
+      "evidence": "18/18 probes up (2s)"
+    },
+    {
+      "area": "Observability",
+      "feature": "Telemetry hygiene audit (no secrets, code or personal data stored)",
+      "status": "PASS",
+      "evidence": "logs: 3421 lines \u00b7 traces: 3018 spans \u00b7 metric labels: 30 names \u00b7 PASS: no secrets, source code or personal data found (96s)"
+    },
+    {
+      "area": "Quality",
+      "feature": "Unit tests",
+      "status": "PASS",
+      "evidence": "all passed (129 tests) (10s)"
+    },
+    {
+      "area": "Security",
+      "feature": "Webhook: real signed 'opened' event accepted once, redelivery deduplicated, others ignored",
+      "status": "PASS",
+      "evidence": "opened \u2192 {\"status\":\"accepted\"} (starts the PR #2 gate exactly as GitHub would); same delivery id \u2192 {\"status\":\"duplicate\"}; action 'closed' \u2192 {\"status\":\"ignored\"} (1s)"
+    }
+  ]
+}

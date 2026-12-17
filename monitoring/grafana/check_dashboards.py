@@ -27,7 +27,7 @@ def substitute(expr: str, rng: str) -> str:
     for k, v in {
         "${scan_id}": "", "$scan_id": "", "$service": ".*", "$repository": ".*", "$__range": rng,
         "$__rate_interval": "2m", "$__interval": "5m",
-        "$price_in": "2", "$price_out": "8", "$daily_budget": "5",
+        "$price_in": "2", "$price_out": "8", "$daily_budget": "5", "$scan_token_budget": "150000",
     }.items():  # fmt: skip
         expr = expr.replace(k, v)
     return expr

@@ -1,0 +1,4 @@
+services:
+  orchestrator:
+    environment:
+      SCAN_TIMEOUT_SECONDS: "20"

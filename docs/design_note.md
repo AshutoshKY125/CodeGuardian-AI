@@ -44,3 +44,24 @@
 ## 5. Improvement ideas
 
 Durable checkpoints (Cosmos), Entra ID service auth, a Bicep version of `provision.sh`, line-windowed review of large files, a nightly evaluation in CI that fails on regressions, and auto-fix suggestions as PR suggestions (stretch goal).
+
+## 6. v1.1: what monitoring revealed
+
+v1.1 replaced Azure Monitor with OpenTelemetry → Prometheus, Tempo and Loki → Grafana. Looking at real telemetry under real load found defects that unit tests had not.
+
+| Signal | What it showed | Change |
+|---|---|---|
+| Run records + PR decisions (Phase 16 load test) | A PR scan of the wrong commit found nothing and was **approved** (fail open) | PR scans fail closed unless the checkout is the PR head (`VALIDATION_FAILED`) |
+| Trace with a single 19 s span on `GET /scans/{id}` | Requests were *waiting*, not working: the event loop was blocked | Cosmos, Blob and report rendering moved to worker threads |
+| "ERROR log lines: 550" tile | The MCP SDK logged an ERROR on every normal disconnect | Filtered; otherwise the error-log alert would have fired constantly |
+| Fault drill (Phase 17) | "Gate fail-closed spike" never fired: incomplete PR scans were counted as ordinary blocks | Labelled `fail_closed` |
+| Drill 4 (time budget) | "Scan duration degraded" can't fire on timeouts: timed-out scans are *shorter* | Kept outcome-based rules (scans failing, `SCAN_TIMEOUT`) alongside latency rules |
+| SLI with no data | OTel writes histogram bounds as `le="300000.0"` | Bucket matchers accept both spellings |
+| `increase()` on new series | The first error of a kind was invisible to alerts | Alert counters primed at zero in every service |
+| Readiness + "Container instability" alert | Detected the nightly deletion of Azure resources by itself (readiness 0 on 5 agents) | Daily bootstrap; readiness reports codes, not just up/down |
+| End-to-end checker (Phase 19) | `repo: "../etc"` passed input validation | GitHub name rules + `repo_url` must match `repo` |
+
+**Trade-offs:**
+- Repository, scan id and file path stay out of metric labels (cardinality). They live in logs and spans, and dashboards filter by repository through Loki.
+- The token budget is checked per LLM call, so parallel calls can overshoot by one call each.
+- Locally there is one probe location and one notification channel (a webhook receiver). Azure deployment adds a second prober, and e-mail or Teams can be added in `build_alerts.py`.

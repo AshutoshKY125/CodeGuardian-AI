@@ -19,15 +19,17 @@
 <path d="M78 40 L98 48 L98 66 C98 79 89 88 78 92 C67 88 58 79 58 66 L58 48 Z" fill="#38BDF8"/>
 <path d="M69 65 L76 72 L88 58" fill="none" stroke="#0B1B3F" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="126" y="62" font-size="36" font-weight="800" fill="#FFFFFF" text-anchor="start" opacity="1">CodeGuardian AI</text>
-<text x="127" y="94" font-size="16.5" font-weight="400" fill="#BFDBFE" text-anchor="start" opacity="1">Agentic code review, vulnerability scanning &amp; PR security gate on Microsoft Azure</text>
-<rect x="852" y="48" width="96" height="28" rx="14.0" fill="#FFFFFF22"/>
-<text x="900.0" y="66.5" font-size="12.5" font-weight="600" fill="#E0F2FE" text-anchor="middle" opacity="1">LangGraph</text>
+<text x="127" y="94" font-size="16.5" font-weight="400" fill="#BFDBFE" text-anchor="start" opacity="1">Agentic code review &amp; PR security gate on Azure · observed with Grafana (v1.1)</text>
+<rect x="788" y="48" width="96" height="28" rx="14.0" fill="#FFFFFF22"/>
+<text x="836.0" y="66.5" font-size="12.5" font-weight="600" fill="#E0F2FE" text-anchor="middle" opacity="1">LangGraph</text>
+<rect x="892" y="48" width="56" height="28" rx="14.0" fill="#FFFFFF22"/>
+<text x="920.0" y="66.5" font-size="12.5" font-weight="600" fill="#E0F2FE" text-anchor="middle" opacity="1">MCP</text>
 <rect x="956" y="48" width="56" height="28" rx="14.0" fill="#FFFFFF22"/>
-<text x="984.0" y="66.5" font-size="12.5" font-weight="600" fill="#E0F2FE" text-anchor="middle" opacity="1">MCP</text>
+<text x="984.0" y="66.5" font-size="12.5" font-weight="600" fill="#E0F2FE" text-anchor="middle" opacity="1">A2A</text>
 <rect x="1020" y="48" width="56" height="28" rx="14.0" fill="#FFFFFF22"/>
-<text x="1048.0" y="66.5" font-size="12.5" font-weight="600" fill="#E0F2FE" text-anchor="middle" opacity="1">A2A</text>
+<text x="1048.0" y="66.5" font-size="12.5" font-weight="600" fill="#E0F2FE" text-anchor="middle" opacity="1">RAG</text>
 <rect x="1084" y="48" width="56" height="28" rx="14.0" fill="#FFFFFF22"/>
-<text x="1112.0" y="66.5" font-size="12.5" font-weight="600" fill="#E0F2FE" text-anchor="middle" opacity="1">RAG</text>
+<text x="1112.0" y="66.5" font-size="12.5" font-weight="600" fill="#E0F2FE" text-anchor="middle" opacity="1">OTel</text>
 <rect x="60" y="152" width="500" height="84" rx="14" fill="#FFFFFF" stroke="#E2E8F0" filter="url(#shadow)"/>
 <rect x="60" y="152" width="6" height="84" rx="3" fill="#059669"/>
 <text x="80" y="182" font-size="16" font-weight="700" fill="#0F172A" text-anchor="start" opacity="1">Pull Request opened / updated</text>
@@ -157,8 +159,8 @@
 <rect x="348" y="944" width="6" height="106" rx="3" fill="#D97706"/>
 <text x="368" y="974" font-size="15" font-weight="700" fill="#0F172A" text-anchor="start" opacity="1">analysis-mcp</text>
 <text x="368" y="998" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">Semgrep · Bandit · pip-audit</text>
-<text x="368" y="1016" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">Gitleaks · Ruff → normalised</text>
-<text x="368" y="1034" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">Finding JSON (no LLM)</text>
+<text x="368" y="1016" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">Gitleaks · Ruff → Finding JSON</text>
+<text x="368" y="1034" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">+ prompt-injection scan</text>
 <rect x="616" y="944" width="236" height="106" rx="14" fill="#FFFBEB" stroke="#E2E8F0" filter="url(#shadow)"/>
 <rect x="616" y="944" width="6" height="106" rx="3" fill="#D97706"/>
 <text x="636" y="974" font-size="15" font-weight="700" fill="#0F172A" text-anchor="start" opacity="1">github-mcp</text>
@@ -167,19 +169,19 @@
 <text x="636" y="1034" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">post_comment (write scope)</text>
 <rect x="884" y="944" width="236" height="106" rx="14" fill="#FFFBEB" stroke="#E2E8F0" filter="url(#shadow)"/>
 <rect x="884" y="944" width="6" height="106" rx="3" fill="#D97706"/>
-<text x="904" y="974" font-size="15" font-weight="700" fill="#0F172A" text-anchor="start" opacity="1">report-mcp</text>
-<text x="904" y="998" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">save_report · get_report</text>
-<text x="904" y="1016" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">list_reports</text>
-<text x="904" y="1034" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">(optional)</text>
+<text x="904" y="974" font-size="15" font-weight="700" fill="#0F172A" text-anchor="start" opacity="1">cost &amp; safety guards</text>
+<text x="904" y="998" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">token budget per scan (all agents)</text>
+<text x="904" y="1016" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">injection → security event</text>
+<text x="904" y="1034" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">any error → fail closed</text>
 <text x="60" y="1094" font-size="13" font-weight="800" fill="#0078D4" text-anchor="start" opacity="1">AZURE AI &amp; DATA SERVICES</text>
 <text x="270" y="1094" font-size="12.5" font-weight="400" fill="#475569" text-anchor="start" opacity="1">accessed with a user-assigned managed identity — no keys in code</text>
 <rect x="80" y="1108" width="236" height="156" rx="14" fill="#F0F7FF" stroke="#E2E8F0" filter="url(#shadow)"/>
 <rect x="80" y="1108" width="6" height="156" rx="3" fill="#0078D4"/>
-<text x="100" y="1138" font-size="17" font-weight="700" fill="#0F172A" text-anchor="start" opacity="1">Azure OpenAI</text>
+<text x="100" y="1138" font-size="17" font-weight="700" fill="#0F172A" text-anchor="start" opacity="1">Azure OpenAI (Foundry)</text>
 <rect x="100" y="1150" width="77.4" height="22" rx="11" fill="#0078D4" opacity="0.12"/>
 <text x="109" y="1165" font-size="11.5" font-weight="600" fill="#0078D4" text-anchor="start" opacity="1">reasoning</text>
-<text x="100" y="1196" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">chat deployment</text>
-<text x="100" y="1214" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">embedding deployment</text>
+<text x="100" y="1196" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">gpt-4.1 · text-embedding-3-small</text>
+<text x="100" y="1214" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">Global Standard deployments</text>
 <text x="100" y="1232" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">temperature 0, structured output</text>
 <rect x="348" y="1108" width="236" height="156" rx="14" fill="#F0F7FF" stroke="#E2E8F0" filter="url(#shadow)"/>
 <rect x="348" y="1108" width="6" height="156" rx="3" fill="#0078D4"/>
@@ -205,43 +207,45 @@
 <text x="904" y="1196" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">HTML · PDF · JSON reports</text>
 <text x="904" y="1214" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">report link returned to</text>
 <text x="904" y="1232" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">API caller / PR comment</text>
-<text x="60" y="1302" font-size="13" font-weight="800" fill="#475569" text-anchor="start" opacity="1">PLATFORM, SECURITY &amp; OPERATIONS</text>
-<rect x="80" y="1314" width="236" height="96" rx="14" fill="#FFFFFF" stroke="#E2E8F0" filter="url(#shadow)"/>
-<rect x="80" y="1314" width="6" height="96" rx="3" fill="#475569"/>
-<text x="100" y="1344" font-size="15" font-weight="700" fill="#0F172A" text-anchor="start" opacity="1">Key Vault + MI</text>
-<text x="100" y="1368" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">webhook secret, GitHub App key</text>
-<text x="100" y="1386" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">secretref in Container Apps</text>
-<rect x="348" y="1314" width="236" height="96" rx="14" fill="#FFFFFF" stroke="#E2E8F0" filter="url(#shadow)"/>
-<rect x="348" y="1314" width="6" height="96" rx="3" fill="#475569"/>
-<text x="368" y="1344" font-size="15" font-weight="700" fill="#0F172A" text-anchor="start" opacity="1">Container Registry</text>
-<text x="368" y="1368" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">one image per service, non-root</text>
-<text x="368" y="1386" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">az acr build · tag = commit id</text>
-<rect x="616" y="1314" width="236" height="96" rx="14" fill="#FFFFFF" stroke="#E2E8F0" filter="url(#shadow)"/>
-<rect x="616" y="1314" width="6" height="96" rx="3" fill="#475569"/>
-<text x="636" y="1344" font-size="15" font-weight="700" fill="#0F172A" text-anchor="start" opacity="1">App Insights + LA</text>
-<text x="636" y="1368" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">OpenTelemetry traces, tokens,</text>
-<text x="636" y="1386" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">latency, gate decisions</text>
-<rect x="884" y="1314" width="236" height="96" rx="14" fill="#FFFFFF" stroke="#E2E8F0" filter="url(#shadow)"/>
-<rect x="884" y="1314" width="6" height="96" rx="3" fill="#475569"/>
-<text x="904" y="1344" font-size="15" font-weight="700" fill="#0F172A" text-anchor="start" opacity="1">GitHub</text>
-<text x="904" y="1368" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">check run + PR review</text>
-<text x="904" y="1386" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">branch protection required</text>
+<text x="60" y="1302" font-size="13" font-weight="800" fill="#F46800" text-anchor="start" opacity="1">OBSERVABILITY (v1.1)</text>
+<text x="232" y="1302" font-size="12.5" font-weight="400" fill="#475569" text-anchor="start" opacity="1">every service → OTLP → OpenTelemetry Collector · one scan_id + trace_id joins it all</text>
+<rect x="80" y="1314" width="236" height="96" rx="14" fill="#FFF7ED" stroke="#E2E8F0" filter="url(#shadow)"/>
+<rect x="80" y="1314" width="6" height="96" rx="3" fill="#F46800"/>
+<text x="100" y="1344" font-size="15" font-weight="700" fill="#0F172A" text-anchor="start" opacity="1">Prometheus</text>
+<text x="100" y="1368" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">cg_* metrics · exemplars</text>
+<text x="100" y="1386" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">SLO recording rules · blackbox</text>
+<rect x="348" y="1314" width="236" height="96" rx="14" fill="#FFF7ED" stroke="#E2E8F0" filter="url(#shadow)"/>
+<rect x="348" y="1314" width="6" height="96" rx="3" fill="#F46800"/>
+<text x="368" y="1344" font-size="15" font-weight="700" fill="#0F172A" text-anchor="start" opacity="1">Tempo</text>
+<text x="368" y="1368" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">one trace per scan, 9 services</text>
+<text x="368" y="1386" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">service graph · span metrics</text>
+<rect x="616" y="1314" width="236" height="96" rx="14" fill="#FFF7ED" stroke="#E2E8F0" filter="url(#shadow)"/>
+<rect x="616" y="1314" width="6" height="96" rx="3" fill="#F46800"/>
+<text x="636" y="1344" font-size="15" font-weight="700" fill="#0F172A" text-anchor="start" opacity="1">Loki + Alloy</text>
+<text x="636" y="1368" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">JSON logs · error codes</text>
+<text x="636" y="1386" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">log line → trace link</text>
+<rect x="884" y="1314" width="236" height="96" rx="14" fill="#FFF7ED" stroke="#E2E8F0" filter="url(#shadow)"/>
+<rect x="884" y="1314" width="6" height="96" rx="3" fill="#F46800"/>
+<text x="904" y="1344" font-size="15" font-weight="700" fill="#0F172A" text-anchor="start" opacity="1">Grafana</text>
+<text x="904" y="1368" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">6 dashboards · 13 alert rules</text>
+<text x="904" y="1386" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">webhook contact point · runbook</text>
+<text x="600" y="1428" font-size="11.5" font-weight="400" fill="#475569" text-anchor="middle" opacity="1">Platform: Key Vault + managed identity · Container Registry (non-root images) · GitHub App (check run + review)</text>
 <rect x="36" y="1436" width="1128" height="128" rx="18" fill="#0B1B3F"/>
-<text x="64" y="1468" font-size="12.5" font-weight="800" fill="#7DD3FC" text-anchor="start" opacity="1">SUCCESS TARGETS</text>
+<text x="64" y="1468" font-size="12.5" font-weight="800" fill="#7DD3FC" text-anchor="start" opacity="1">MEASURED 17 DEC 2026 vs TARGET</text>
 <text x="1136" y="1468" font-size="11.5" font-weight="400" fill="#94A3B8" text-anchor="end" opacity="1">solid = control flow   ·   dashed blue = A2A call   ·   dashed red = retry loop</text>
-<text x="148.8" y="1516" font-size="28" font-weight="800" fill="#FFFFFF" text-anchor="middle" opacity="1">≥ 80%</text>
-<text x="148.8" y="1542" font-size="12.5" font-weight="400" fill="#BFDBFE" text-anchor="middle" opacity="1">recall (vulns ≥ 90%)</text>
-<text x="374.40000000000003" y="1516" font-size="28" font-weight="800" fill="#FFFFFF" text-anchor="middle" opacity="1">≥ 80%</text>
-<text x="374.40000000000003" y="1542" font-size="12.5" font-weight="400" fill="#BFDBFE" text-anchor="middle" opacity="1">precision</text>
+<text x="148.8" y="1516" font-size="28" font-weight="800" fill="#FFFFFF" text-anchor="middle" opacity="1">91.7%</text>
+<text x="148.8" y="1542" font-size="12.5" font-weight="400" fill="#BFDBFE" text-anchor="middle" opacity="1">recall · vulns 100% (≥ 80%)</text>
+<text x="374.40000000000003" y="1516" font-size="28" font-weight="800" fill="#FFFFFF" text-anchor="middle" opacity="1">84.6%</text>
+<text x="374.40000000000003" y="1542" font-size="12.5" font-weight="400" fill="#BFDBFE" text-anchor="middle" opacity="1">precision (≥ 80%)</text>
 <line x1="261.6" y1="1490" x2="261.6" y2="1550" stroke="#1E3A8A"/>
 <text x="600.0" y="1516" font-size="28" font-weight="800" fill="#FFFFFF" text-anchor="middle" opacity="1">100%</text>
-<text x="600.0" y="1542" font-size="12.5" font-weight="400" fill="#BFDBFE" text-anchor="middle" opacity="1">report validity</text>
+<text x="600.0" y="1542" font-size="12.5" font-weight="400" fill="#BFDBFE" text-anchor="middle" opacity="1">report validity (100%)</text>
 <line x1="487.2" y1="1490" x2="487.2" y2="1550" stroke="#1E3A8A"/>
 <text x="825.5999999999999" y="1516" font-size="28" font-weight="800" fill="#FFFFFF" text-anchor="middle" opacity="1">100%</text>
-<text x="825.5999999999999" y="1542" font-size="12.5" font-weight="400" fill="#BFDBFE" text-anchor="middle" opacity="1">PR decision accuracy</text>
+<text x="825.5999999999999" y="1542" font-size="12.5" font-weight="400" fill="#BFDBFE" text-anchor="middle" opacity="1">PR decisions correct (100%)</text>
 <line x1="712.8" y1="1490" x2="712.8" y2="1550" stroke="#1E3A8A"/>
-<text x="1051.2" y="1516" font-size="28" font-weight="800" fill="#FFFFFF" text-anchor="middle" opacity="1">&lt; 5 min</text>
-<text x="1051.2" y="1542" font-size="12.5" font-weight="400" fill="#BFDBFE" text-anchor="middle" opacity="1">PR gate latency</text>
+<text x="1051.2" y="1516" font-size="28" font-weight="800" fill="#FFFFFF" text-anchor="middle" opacity="1">57 s</text>
+<text x="1051.2" y="1542" font-size="12.5" font-weight="400" fill="#BFDBFE" text-anchor="middle" opacity="1">p95 PR gate (&lt; 5 min)</text>
 <line x1="938.4" y1="1490" x2="938.4" y2="1550" stroke="#1E3A8A"/>
 <text x="600" y="1588" font-size="11.5" font-weight="400" fill="#64748B" text-anchor="middle" opacity="1">Figure: CodeGuardian AI logical architecture · fail closed on any error · repository content is untrusted data</text>
 </svg></body></html>

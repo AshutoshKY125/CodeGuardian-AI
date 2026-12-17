@@ -1,0 +1,4 @@
+services:
+  orchestrator:
+    environment:
+      MAX_TOKENS_PER_SCAN: "3000"

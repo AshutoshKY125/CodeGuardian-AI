@@ -78,10 +78,10 @@ add('<circle cx="78" cy="64" r="30" fill="#FFFFFF" opacity="0.12"/>')
 add('<path d="M78 40 L98 48 L98 66 C98 79 89 88 78 92 C67 88 58 79 58 66 L58 48 Z" fill="#38BDF8"/>')
 add('<path d="M69 65 L76 72 L88 58" fill="none" stroke="#0B1B3F" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>')
 text(126, 62, "CodeGuardian AI", size=36, weight=800, fill="#FFFFFF")
-text(127, 94, "Agentic code review, vulnerability scanning & PR security gate on Microsoft Azure",
+text(127, 94, "Agentic code review & PR security gate on Azure · observed with Grafana (v1.1)",
      size=16.5, fill="#BFDBFE")
-for i, (lbl, w) in enumerate([("LangGraph", 96), ("MCP", 56), ("A2A", 56), ("RAG", 56)]):
-    x = 1140 - sum(ww + 8 for _, ww in [("LangGraph", 96), ("MCP", 56), ("A2A", 56), ("RAG", 56)][i:]) + 8
+for i, (lbl, w) in enumerate([("LangGraph", 96), ("MCP", 56), ("A2A", 56), ("RAG", 56), ("OTel", 56)]):
+    x = 1140 - sum(ww + 8 for _, ww in [("LangGraph", 96), ("MCP", 56), ("A2A", 56), ("RAG", 56), ("OTel", 56)][i:]) + 8
     pill(x, 48, w, 28, lbl, "#E0F2FE", "#FFFFFF22", size=12.5)
 
 # ---------- triggers ----------
@@ -169,9 +169,9 @@ text(600, 930, "▼  agents reach tools only through MCP (streamable HTTP · lea
      size=13, fill=AMBER, anchor="middle", weight=700)
 mcps = [
     ("repo-mcp", ["clone_repo · list_files", "read_file(range) · search_code", "sandboxed /work, no traversal"]),
-    ("analysis-mcp", ["Semgrep · Bandit · pip-audit", "Gitleaks · Ruff → normalised", "Finding JSON (no LLM)"]),
+    ("analysis-mcp", ["Semgrep · Bandit · pip-audit", "Gitleaks · Ruff → Finding JSON", "+ prompt-injection scan"]),
     ("github-mcp", ["get_pr_files · get_pr_diff", "check runs · submit_review", "post_comment (write scope)"]),
-    ("report-mcp", ["save_report · get_report", "list_reports", "(optional)"]),
+    ("cost & safety guards", ["token budget per scan (all agents)", "injection → security event", "any error → fail closed"]),
 ]
 for (t, body), x in zip(mcps, ax):
     card(x, 944, 236, 106, AMBER, t, body=body, tint="#FFFBEB", title_size=15)
@@ -182,7 +182,7 @@ for x in ax:
 text(60, 1094, "AZURE AI & DATA SERVICES", size=13, weight=800, fill=AZURE)
 text(270, 1094, "accessed with a user-assigned managed identity — no keys in code", size=12.5, fill=SLATE)
 svcs = [
-    ("Azure OpenAI", "reasoning", ["chat deployment", "embedding deployment", "temperature 0, structured output"]),
+    ("Azure OpenAI (Foundry)", "reasoning", ["gpt-4.1 · text-embedding-3-small", "Global Standard deployments", "temperature 0, structured output"]),
     ("Azure AI Search", "RAG + semantic memory", ["OWASP · CWE · secure coding", "org standards · fix patterns", "hybrid search, top-k 4–6"]),
     ("Cosmos DB", "long-term memory", ["findings · feedback · runs", "partition key = repository", "false-positive suppression"]),
     ("Blob Storage", "reports", ["HTML · PDF · JSON reports", "report link returned to", "API caller / PR comment"]),
@@ -191,23 +191,28 @@ for (t, tag, body), x in zip(svcs, ax):
     card(x, 1108, 236, 156, AZURE, t, tag=tag, body=body, tint="#F0F7FF")
 
 # ---------- platform ----------
-text(60, 1302, "PLATFORM, SECURITY & OPERATIONS", size=13, weight=800, fill=SLATE)
+GRAF = "#F46800"
+text(60, 1302, "OBSERVABILITY (v1.1)", size=13, weight=800, fill=GRAF)
+text(232, 1302, "every service → OTLP → OpenTelemetry Collector · one scan_id + trace_id joins it all",
+     size=12.5, fill=SLATE)
 plat = [
-    ("Key Vault + MI", ["webhook secret, GitHub App key", "secretref in Container Apps"]),
-    ("Container Registry", ["one image per service, non-root", "az acr build · tag = commit id"]),
-    ("App Insights + LA", ["OpenTelemetry traces, tokens,", "latency, gate decisions"]),
-    ("GitHub", ["check run + PR review", "branch protection required"]),
+    ("Prometheus", ["cg_* metrics · exemplars", "SLO recording rules · blackbox"]),
+    ("Tempo", ["one trace per scan, 9 services", "service graph · span metrics"]),
+    ("Loki + Alloy", ["JSON logs · error codes", "log line → trace link"]),
+    ("Grafana", ["6 dashboards · 13 alert rules", "webhook contact point · runbook"]),
 ]
 for (t, body), x in zip(plat, ax):
-    card(x, 1314, 236, 96, SLATE, t, body=body, tint="#FFFFFF", title_size=15)
+    card(x, 1314, 236, 96, GRAF, t, body=body, tint="#FFF7ED", title_size=15)
+text(600, 1428, "Platform: Key Vault + managed identity · Container Registry (non-root images) · GitHub App (check run + review)",
+     size=11.5, fill=SLATE, anchor="middle")
 
 # ---------- targets ----------
 add('<rect x="36" y="1436" width="1128" height="128" rx="18" fill="#0B1B3F"/>')
-text(64, 1468, "SUCCESS TARGETS", size=12.5, weight=800, fill="#7DD3FC")
+text(64, 1468, "MEASURED 17 DEC 2026 vs TARGET", size=12.5, weight=800, fill="#7DD3FC")
 text(1136, 1468, "solid = control flow   ·   dashed blue = A2A call   ·   dashed red = retry loop",
      size=11.5, fill="#94A3B8", anchor="end")
-stats = [("≥ 80%", "recall (vulns ≥ 90%)"), ("≥ 80%", "precision"), ("100%", "report validity"),
-         ("100%", "PR decision accuracy"), ("< 5 min", "PR gate latency")]
+stats = [("91.7%", "recall · vulns 100% (≥ 80%)"), ("84.6%", "precision (≥ 80%)"), ("100%", "report validity (100%)"),
+         ("100%", "PR decisions correct (100%)"), ("57 s", "p95 PR gate (< 5 min)")]
 sw = 1128 / 5
 for i, (v, l) in enumerate(stats):
     cx = 36 + sw * i + sw / 2

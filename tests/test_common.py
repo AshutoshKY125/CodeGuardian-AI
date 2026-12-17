@@ -174,3 +174,19 @@ def test_incomplete_pr_scan_counts_as_fail_closed(monkeypatch):
          "scan_meta": {"tool_errors": {"run_bandit": "[TOOL_ERROR] X"}}}  # fmt: skip
     graph._save_run(s, "awaiting_review", {})
     assert calls == [("block", {"fail_closed": True})]
+
+
+def test_scan_request_rejects_dot_names_and_mismatched_github_urls():
+    """Regression (Phase 19 e2e check): repo '../etc' was accepted by the old pattern."""
+    import pytest
+    from pydantic import ValidationError
+
+    from services.orchestrator.main import ScanRequest
+
+    url = "https://github.com/AshutoshKY125/codeguardian-sandbox"
+    assert ScanRequest(repo="AshutoshKY125/codeguardian-sandbox", repo_url=url + ".git").repo
+    other_host = "https://gitlab.example.com/x/y"  # non-GitHub: no match rule
+    assert ScanRequest(repo="org/r", repo_url=other_host).repo
+    for repo, u in [("../etc", url), ("owner/..", url), ("-bad/r", url), ("other/repo", url)]:
+        with pytest.raises(ValidationError):
+            ScanRequest(repo=repo, repo_url=u)

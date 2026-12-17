@@ -109,6 +109,26 @@ Verified after bootstrap:
 
 The wipe loses Cosmos memory (all findings show as *new* the next day) and Blob reports.
 
+## v1.1 Phase 19: end-to-end check, presentation and handover (17 Dec 2026), done
+
+**End-to-end checker:** `evaluation/e2e_check.py` exercises every feature live and writes `docs/e2e_report.md` / `.json`, plus the proof table in `presentation.html`. **34/34 PASS** covering:
+- platform: health, readiness, agent cards, UI;
+- security: auth, input validation, webhook HMAC, real signed webhook with dedupe, path safety, reviewer roles, A2A auth;
+- full scan: report, history and tokens, memory, RAG, injection event, evaluation;
+- PR gate: block, approve, GitHub check run, human-in-the-loop, fail closed;
+- observability: trace, logs, metrics, 6 dashboards (106 queries), 13 alerts, SLOs, 18 probes, telemetry audit;
+- 129 unit tests.
+
+**Found by it:** `repo: "../etc"` passed validation. Fixed: GitHub name rules, and `repo_url` must match `repo` for github.com (regression test).
+
+**Presentation** (`/ui/presentation.html`) rebuilt for v1.1 as a 25-minute demo: v1.1 architecture and monitoring pipeline, project workflow with a commit per phase, bugs found live, live proof table, evaluation and drill results, dashboard gallery, where to show each part, 10 demo scenes (including trace, dashboards and a live fault with alert and runbook), extra proofs, troubleshooting.
+
+**Also:**
+- `docs/architecture.png` regenerated for v1.1, with measured results.
+- `docs/azure_resources.md` lists every Azure resource for billing, plus measured token use (~USD 1.22 of gpt-4.1).
+- The drill script moved into the repo as `monitoring/drills/run_drill.py`.
+- The design note gained a section on what monitoring revealed.
+
 ## v1.1 Phase 18: hardening, cost controls and evaluation (17 Dec 2026), done
 
 **Evaluation sheet:** `evaluation/EVALUATION.md`. Success criteria 1, 2, 3, 5, 6 and 7 are met; 4 (ACR and Container Apps deploy) is for demo day.

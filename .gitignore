@@ -28,3 +28,4 @@ Thumbs.db
 .vscode/
 .idea/
 ~$*.docx
+monitoring/drills/last_results.json

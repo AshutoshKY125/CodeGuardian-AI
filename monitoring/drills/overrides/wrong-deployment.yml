@@ -1,0 +1,4 @@
+services:
+  validator-agent:
+    environment:
+      CHAT_DEPLOYMENT: does-not-exist

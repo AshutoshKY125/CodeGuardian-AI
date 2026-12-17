@@ -23,7 +23,7 @@ from typing import Literal
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, status
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
-from pydantic import BaseModel, Field, HttpUrl
+from pydantic import BaseModel, Field, HttpUrl, model_validator
 
 from common.config import get_settings
 from common.logging import get_logger, scan_id_var, setup_logging
@@ -77,14 +77,30 @@ def require_reviewer(user: str = Depends(current_user)) -> str:
     return user
 
 
+REPO_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$"
+
+
 class ScanRequest(BaseModel):
-    repo: str = Field(pattern=r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", description="owner/name")
+    # GitHub rules: owner = letters, digits, hyphens (no leading hyphen); name = letters, digits, . _ -
+    repo: str = Field(pattern=REPO_PATTERN, description="owner/name")
     repo_url: HttpUrl
     ref: str = "main"
     mode: Literal["full", "pr"] = "full"
     pr_number: int | None = None
     head_sha: str | None = None
     changed_files: list[str] | None = None
+
+    @model_validator(mode="after")
+    def _repo_matches_url(self) -> ScanRequest:
+        """Phase 19 (e2e check): `../etc` passed the old pattern. Reject "." and ".." names, and for GitHub
+        URLs require repo_url to point at `repo`, so a scan can't be filed under another repository."""
+        if self.repo.split("/")[1] in (".", ".."):
+            raise ValueError("repo name must not be '.' or '..'")
+        if self.repo_url.host == "github.com":
+            path = (self.repo_url.path or "").strip("/").removesuffix(".git")
+            if path.lower() != self.repo.lower():
+                raise ValueError("repo_url does not point at repo")
+        return self
 
 
 class OverrideRequest(BaseModel):

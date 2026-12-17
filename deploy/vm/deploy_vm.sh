@@ -65,6 +65,9 @@ grep '^VM_UI_PASSWORD=' .env | cut -d= -f2- | tr -d '\r\n' | "${SSH[@]}" "cd $DI
 
 log "6/7 Build and start (first build takes several minutes)"
 "${SSH[@]}" "cd $DIR && $COMPOSE up -d --build --remove-orphans 2>&1 | tail -5"
+# Step 3 replaced the files, but bind mounts keep pointing at the deleted originals: restart every container
+# that mounts config from the repo so it reads the new files (found when dashboards/rules did not update).
+"${SSH[@]}" "cd $DIR && $COMPOSE restart otel-collector prometheus tempo loki alloy grafana blackbox alert-sink caddy 2>&1 | tail -1"
 
 log "7/7 Readiness, Grafana viewer, public health"
 "${SSH[@]}" "cd $DIR && for i in \$(seq 1 60); do n=0; for p in 8080 8201 8202 8203 8204 8205 8101 8102 8103; do curl -sf -m 20 http://127.0.0.1:\$p/ready >/dev/null && n=\$((n+1)); done; [ \$n = 9 ] && break; sleep 10; done; echo \"ready: \$n/9\"; python3 monitoring/grafana/create_viewer.py | tail -1"

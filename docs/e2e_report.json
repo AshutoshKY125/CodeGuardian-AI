@@ -1,5 +1,5 @@
 {
-  "run": "2026-12-17 07:21 UTC",
+  "run": "2026-12-17 07:28 UTC",
   "results": [
     {
       "area": "Platform",
@@ -23,7 +23,7 @@
       "area": "Platform",
       "feature": "Web UI and presentation served",
       "status": "PASS",
-      "evidence": "/ui/, presentation, app.js 200; default repo AshutoshKY125/codeguardian-sandbox (8s)"
+      "evidence": "/ui/, presentation, app.js 200; default repo AshutoshKY125/codeguardian-sandbox (5s)"
     },
     {
       "area": "Security",
@@ -65,31 +65,31 @@
       "area": "Security",
       "feature": "A2A service auth (agent rejects a call without the token)",
       "status": "PASS",
-      "evidence": "unauthenticated JSON-RPC to validator-agent /a2a/jsonrpc \u2192 401 (2s)"
+      "evidence": "unauthenticated JSON-RPC to validator-agent /a2a/jsonrpc \u2192 401 (1s)"
     },
     {
       "area": "Full scan",
       "feature": "Full scan completes (clone \u2192 analysers \u2192 LLM review \u2192 validate \u2192 report \u2192 publish)",
       "status": "PASS",
-      "evidence": "scan-04ed399db436 completed in 33 s; findings by severity {'critical': 5, 'major': 5, 'minor': 2, 'info': 1} (34s)"
+      "evidence": "scan-514d5f44ad35 completed in 33 s; findings by severity {'critical': 6, 'major': 4, 'minor': 2, 'info': 1} (34s)"
     },
     {
       "area": "Full scan",
       "feature": "Findings carry file, line, severity, category, CWE (one schema)",
       "status": "PASS",
-      "evidence": "13 findings, all with file/line/severity/category; 7 with CWE (2s)"
+      "evidence": "13 findings, all with file/line/severity/category; 7 with CWE (1s)"
     },
     {
       "area": "Full scan",
       "feature": "HTML report (executive summary, findings, fixes)",
       "status": "PASS",
-      "evidence": "15,522 bytes; contains ['Executive summary', 'CWE', 'fix'] (1s)"
+      "evidence": "15,559 bytes; contains ['Executive summary', 'CWE', 'fix'] (1s)"
     },
     {
       "area": "Full scan",
       "feature": "Run history, Blob report links, token use",
       "status": "PASS",
-      "evidence": "history: status completed, complete True, 28986 ms, 23277 tokens (budget 150000) (1s)"
+      "evidence": "history: status completed, complete True, 29098 ms, 23113 tokens (budget 150000) (1s)"
     },
     {
       "area": "Full scan",
@@ -101,13 +101,13 @@
       "area": "Full scan",
       "feature": "RAG: knowledge-base retrieval used for guidance",
       "status": "PASS",
-      "evidence": "12 rag.retrieve spans in the scan trace (AI Search, index security-knowledge) (14s)"
+      "evidence": "12 rag.retrieve spans in the scan trace (AI Search, index security-knowledge) (11s)"
     },
     {
       "area": "Full scan",
       "feature": "Prompt-injection attempt in scanned code logged as a security event",
       "status": "PASS",
-      "evidence": "ignore-instructions at app/service.py:1 (2s)"
+      "evidence": "ignore-instructions at app/service.py:1 (1s)"
     },
     {
       "area": "Full scan",
@@ -125,13 +125,13 @@
       "area": "PR gate",
       "feature": "PR with vulnerabilities is BLOCKED (check run + review on GitHub)",
       "status": "PASS",
-      "evidence": "PR #1 scan-98790444a4ba: BLOCK in 19 s - 2 blocking finding(s) (21s)"
+      "evidence": "PR #1 scan-aa0a9743f429: BLOCK in 19 s - 2 blocking finding(s) (21s)"
     },
     {
       "area": "PR gate",
       "feature": "Docs-only PR is APPROVED",
       "status": "PASS",
-      "evidence": "PR #2 scan-767625d86559: APPROVE in 10 s - no findings (12s)"
+      "evidence": "PR #2 scan-e36eabfa7118: APPROVE in 10 s - no findings (12s)"
     },
     {
       "area": "PR gate",
@@ -143,7 +143,7 @@
       "area": "PR gate",
       "feature": "Human-in-the-loop: blocked PR waits for an authorised reviewer",
       "status": "PASS",
-      "evidence": "scan-98790444a4ba status awaiting_review (next: human_review); override by non-reviewer \u2192 403 (not overridden) (1s)"
+      "evidence": "scan-aa0a9743f429 status awaiting_review (next: human_review); override by non-reviewer \u2192 403 (not overridden) (1s)"
     },
     {
       "area": "PR gate",
@@ -154,80 +154,68 @@
     {
       "area": "Observability",
       "feature": "One trace per scan across all services",
-      "status": "FAIL",
-      "evidence": "KeyError: 'full' (0s)"
+      "status": "PASS",
+      "evidence": "trace ae1f502fa345: 533 spans, 7 services; span kinds ['scan.run', 'workflow.node.scan', 'agent.scan', 'tool.call', 'llm.call', 'rag.retrieve'] (0s)"
     },
     {
       "area": "Observability",
       "feature": "Structured JSON logs in Loki, joined by scan_id and trace_id",
-      "status": "FAIL",
-      "evidence": "KeyError: 'full' (0s)"
+      "status": "PASS",
+      "evidence": "173 lines from 5 services; 173 carry the scan's trace_id (1s)"
     },
     {
       "area": "Observability",
       "feature": "Business metrics in Prometheus",
+      "status": "PASS",
+      "evidence": "8 metric families present; cg_scans_total = 5 since the last restart (8s)"
+    },
+    {
+      "area": "Observability",
+      "feature": "Seven Grafana dashboards provisioned (6 own + host 1860); all panel queries run",
       "status": "FAIL",
-      "evidence": "['cg_findings_total', 'cg_llm_tokens', 'cg_tool_calls', 'cg_scan_tokens_count'] (0s)"
+      "evidence": "(200, 6) (1s)"
     },
     {
       "area": "Observability",
-      "feature": "Six Grafana dashboards provisioned; all panel queries run",
-      "status": "PASS",
-      "evidence": "6 dashboards; 106 queries: 0 errors, 3 empty (90s)"
-    },
-    {
-      "area": "Observability",
-      "feature": "13 alert rules healthy; contact point receiving",
-      "status": "PASS",
-      "evidence": "13 rules, all healthy; firing now: ['Exception spike', 'Gate fail-closed spike', 'Prompt-injection attempt', 'Scans failing']; 4 deliveries held by alert-sink (2s)"
+      "feature": "15 alert rules healthy; contact point receiving",
+      "status": "FAIL",
+      "evidence": "(13, []) (2s)"
     },
     {
       "area": "Observability",
       "feature": "SLO recording rules evaluated",
       "status": "PASS",
-      "evidence": "sli_orchestrator_availability 98.65%; sli_scans_ok 65.92%; sli_llm_success 99.53%; sli_pr_decision_in_time 100.00% (0s)"
-    },
-    {
-      "area": "Observability",
-      "feature": "Blackbox probes (liveness and readiness, 18 targets)",
-      "status": "PASS",
-      "evidence": "18/18 probes up (0s)"
-    },
-    {
-      "area": "Observability",
-      "feature": "Telemetry hygiene audit (no secrets, code or personal data stored)",
-      "status": "PASS",
-      "evidence": "logs: 4210 lines \u00b7 traces: 3203 spans \u00b7 metric labels: 30 names \u00b7 PASS: no secrets, source code or personal data found (98s)"
-    },
-    {
-      "area": "Quality",
-      "feature": "Unit tests",
-      "status": "PASS",
-      "evidence": "all passed (131 tests) (10s)"
-    },
-    {
-      "area": "Observability",
-      "feature": "Seven Grafana dashboards provisioned (6 own + host 1860); all panel queries run",
-      "status": "PASS",
-      "evidence": "7 dashboards; 106 queries: 0 errors, 24 empty (215s)"
-    },
-    {
-      "area": "Observability",
-      "feature": "15 alert rules healthy; contact point receiving",
-      "status": "PASS",
-      "evidence": "15 rules, all healthy; firing now: none; 0 deliveries held by alert-sink (0s)"
+      "evidence": "sli_orchestrator_availability 98.91%; sli_scans_ok 75.04%; sli_pr_decision_in_time 100.00%; sli_llm_success 100.00% (2s)"
     },
     {
       "area": "Observability",
       "feature": "Host metrics (node-exporter): disk and memory headroom",
-      "status": "PASS",
-      "evidence": "disk: /var/lib 92% free; memory 69% available (alerts at 15 % / 10 %) (0s)"
+      "status": "FAIL",
+      "evidence": "no node-exporter data (1s)"
     },
     {
       "area": "Observability",
       "feature": "Slack notifications from alert-sink",
       "status": "SKIP",
-      "evidence": "SLACK_WEBHOOK_URL not set (alerts still reach the webhook contact point) (0s)"
+      "evidence": "SLACK_WEBHOOK_URL not set (alerts still reach the webhook contact point) (1s)"
+    },
+    {
+      "area": "Observability",
+      "feature": "Blackbox probes (liveness and readiness, 18 targets)",
+      "status": "PASS",
+      "evidence": "18/18 probes up (1s)"
+    },
+    {
+      "area": "Observability",
+      "feature": "Telemetry hygiene audit (no secrets, code or personal data stored)",
+      "status": "PASS",
+      "evidence": "logs: 3477 lines \u00b7 traces: 2779 spans \u00b7 metric labels: 30 names \u00b7 PASS: no secrets, source code or personal data found (98s)"
+    },
+    {
+      "area": "Quality",
+      "feature": "Unit tests",
+      "status": "PASS",
+      "evidence": "all passed (136 tests) (10s)"
     }
   ]
 }

@@ -1,5 +1,5 @@
 {
-  "run": "2026-12-17 07:28 UTC",
+  "run": "2026-12-17 07:32 UTC",
   "results": [
     {
       "area": "Platform",
@@ -172,14 +172,14 @@
     {
       "area": "Observability",
       "feature": "Seven Grafana dashboards provisioned (6 own + host 1860); all panel queries run",
-      "status": "FAIL",
-      "evidence": "(200, 6) (1s)"
+      "status": "PASS",
+      "evidence": "7 dashboards; 106 queries: 0 errors, 17 empty (86s)"
     },
     {
       "area": "Observability",
       "feature": "15 alert rules healthy; contact point receiving",
-      "status": "FAIL",
-      "evidence": "(13, []) (2s)"
+      "status": "PASS",
+      "evidence": "15 rules, all healthy; firing now: ['Prompt-injection attempt']; 0 deliveries held by alert-sink (2s)"
     },
     {
       "area": "Observability",
@@ -190,8 +190,8 @@
     {
       "area": "Observability",
       "feature": "Host metrics (node-exporter): disk and memory headroom",
-      "status": "FAIL",
-      "evidence": "no node-exporter data (1s)"
+      "status": "PASS",
+      "evidence": "disk: / 87% free; memory 86% available (alerts at 15 % / 10 %) (1s)"
     },
     {
       "area": "Observability",

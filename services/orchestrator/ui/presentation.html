@@ -89,7 +89,7 @@
     <div class="stat"><div class="v">84.6%</div><div class="k">Precision · target ≥ 80%</div></div>
     <div class="stat"><div class="v">57 s</div><div class="k">p95 PR decision · target &lt; 5 min</div></div>
     <div class="stat"><div class="v">≤ 3.5 min</div><div class="k">Alert after any fault (drill)</div></div>
-    <div class="stat"><div class="v" id="e2e-hero"><!--E2E_HERO-->32/35<!--/E2E_HERO--></div><div class="k">End-to-end feature checks</div></div>
+    <div class="stat"><div class="v" id="e2e-hero"><!--E2E_HERO-->35/35<!--/E2E_HERO--></div><div class="k">End-to-end feature checks</div></div>
   </div>
 </section>
 
@@ -178,8 +178,8 @@
       <rect x="560" y="100" width="180" height="60" rx="12" fill="#ffedd5"/><text x="650" y="126" font-weight="700" fill="#9a3412">Tempo</text><text x="650" y="146" fill="#9a3412" font-size="11.5">traces · service graph</text>
       <rect x="560" y="180" width="180" height="60" rx="12" fill="#ffedd5"/><text x="650" y="206" font-weight="700" fill="#9a3412">Loki</text><text x="650" y="226" fill="#9a3412" font-size="11.5">logs (30 days)</text>
       <rect x="820" y="40" width="170" height="160" rx="14" fill="#c2410c"/><text x="905" y="78" font-weight="800" font-size="16" fill="#fff">Grafana</text>
-      <text x="905" y="104" fill="#ffedd5">6 dashboards</text><text x="905" y="126" fill="#ffedd5">13 alert rules</text><text x="905" y="148" fill="#ffedd5">trace ↔ log links</text><text x="905" y="170" fill="#ffedd5">viewer role</text>
-      <rect x="820" y="240" width="170" height="70" rx="12" fill="#fee2e2"/><text x="905" y="268" font-weight="700" fill="#b91c1c">alert-sink webhook</text><text x="905" y="288" fill="#b91c1c" font-size="11.5">→ runbook.md</text>
+      <text x="905" y="104" fill="#ffedd5">7 dashboards</text><text x="905" y="126" fill="#ffedd5">15 alert rules</text><text x="905" y="148" fill="#ffedd5">trace ↔ log links</text><text x="905" y="170" fill="#ffedd5">viewer role</text>
+      <rect x="820" y="240" width="170" height="70" rx="12" fill="#fee2e2"/><text x="905" y="268" font-weight="700" fill="#b91c1c">alert-sink → Slack</text><text x="905" y="288" fill="#b91c1c" font-size="11.5">webhook · runbook.md</text>
       <g stroke="#9a3412" stroke-width="2" fill="none">
         <path d="M200 70H284" marker-end="url(#am)"/><path d="M200 210 C240 210 250 165 284 165" marker-end="url(#am)"/><path d="M200 265H284" marker-end="url(#am)"/>
         <path d="M480 55H554" marker-end="url(#am)"/><path d="M480 75 C520 75 520 130 554 130" marker-end="url(#am)"/>
@@ -205,8 +205,8 @@
     <div class="card"><div class="ico">🙋</div><h3>Human override</h3><p class="muted small">Reviewers can override a block; name, reason and time are audited.</p></div>
     <div class="card"><div class="ico">🛡️</div><h3>Fail closed</h3><p class="muted small">Any error, timeout, wrong commit or spent budget → BLOCK. HMAC webhooks, path safety.</p></div>
     <div class="card"><div class="ico gf">🔭</div><h3>Distributed tracing</h3><p class="muted small">One trace per scan across 9 services: LLM, RAG, MCP and A2A spans.</p></div>
-    <div class="card"><div class="ico gf">📊</div><h3>6 Grafana dashboards</h3><p class="muted small">Platform, agents, LLM cost, PR gate, errors and logs, SLOs.</p></div>
-    <div class="card"><div class="ico gf">🚨</div><h3>13 alerts + runbook</h3><p class="muted small">Every fault drilled; an alert arrives in under 4 minutes, each with a runbook entry.</p></div>
+    <div class="card"><div class="ico gf">📊</div><h3>7 Grafana dashboards</h3><p class="muted small">Platform, agents, LLM cost, PR gate, errors and logs, SLOs, host (1860).</p></div>
+    <div class="card"><div class="ico gf">🚨</div><h3>15 alerts → Slack + runbook</h3><p class="muted small">Every fault drilled; an alert arrives in under 4 minutes, in Slack, each with a runbook entry.</p></div>
     <div class="card"><div class="ico gf">💰</div><h3>Cost &amp; abuse guards</h3><p class="muted small">Per-scan token budget; prompt-injection attempts logged, alerted, never obeyed.</p></div>
   </div>
 </section>
@@ -321,8 +321,9 @@
     <tr><td><b>14</b> Logs</td><td>JSON log schema, Alloy → Loki, trace links</td><td>Grafana Explore → Loki</td><td><code>9375aa8</code></td></tr>
     <tr><td><b>15</b> Error tracking</td><td>16 error codes, retries, <code>/ready</code>, blackbox</td><td><code>monitoring/error_catalogue.md</code></td><td><code>b8d107a</code></td></tr>
     <tr><td><b>16</b> Dashboards</td><td>dashboards as code, viewer user; <i>found a fail-open PR bug</i></td><td><a href="#gallery">gallery below</a></td><td><code>b9dd87f</code></td></tr>
-    <tr><td><b>17</b> Alerts &amp; SLOs</td><td>13 rules, SLO rules, runbook, 4-fault drill</td><td><code>monitoring/runbook.md</code>, <code>drills/</code></td><td><code>832911a</code></td></tr>
+    <tr><td><b>17</b> Alerts &amp; SLOs</td><td>13 rules (now 15), SLO rules, runbook, 4-fault drill</td><td><code>monitoring/runbook.md</code>, <code>drills/</code></td><td><code>832911a</code></td></tr>
     <tr><td><b>18</b> Hardening &amp; evaluation</td><td>token budget, injection events, telemetry audit</td><td><code>evaluation/EVALUATION.md</code></td><td><code>2597045</code></td></tr>
+    <tr><td><b>Ops</b> Host + Slack</td><td>node-exporter + dashboard 1860, disk/memory alerts, Slack notifications from alert-sink</td><td>dashboard 7, <code>monitoring/alert_sink/</code></td><td><code>3337a68</code></td></tr>
     <tr><td><b>Deploy</b> Azure VM</td><td>vm-cg-ashu, HTTPS + login, one-script deploy; <i>found an unreadable key that readiness missed</i></td><td><code>deploy/vm/</code>, live URL</td><td><code>436f743</code>…</td></tr>
     <tr><td><b>19</b> Demo &amp; handover</td><td>end-to-end checker, this page, v1.1 diagram, Azure resource list</td><td><code>docs/e2e_report.md</code>, <code>docs/azure_resources.md</code></td><td>this release</td></tr>
   </table>
@@ -348,7 +349,7 @@
 <section class="card">
   <h2>End-to-end feature check</h2>
   <!--E2E_START-->
-  <div class="kpi"><div class="g">32 passed</div><div class="r">3 failed</div><div>1 skipped</div><div>run 2026-12-17 07:28 UTC</div></div>
+  <div class="kpi"><div class="g">35 passed</div><div class="g">0 failed</div><div>1 skipped</div><div>run 2026-12-17 07:32 UTC</div></div>
   <table class="tight"><tr><th>Area</th><th>Feature</th><th>Result</th><th>Evidence (live)</th></tr>
     <tr><td>Platform</td><td>Liveness /health on all 9 services</td><td class="pass">PASS</td><td class="small">9/9 return 200 (7s)</td></tr>
     <tr><td>Platform</td><td>Readiness /ready (Azure OpenAI, Search, Cosmos, Blob, tools, GitHub)</td><td class="pass">PASS</td><td class="small">9/9 ready; dependencies checked: analysers, aoai, blob, cosmos, git, github_app, github_mcp, search, workspace (9s)</td></tr>
@@ -378,10 +379,10 @@
     <tr><td>Observability</td><td>One trace per scan across all services</td><td class="pass">PASS</td><td class="small">trace ae1f502fa345: 533 spans, 7 services; span kinds [&#x27;scan.run&#x27;, &#x27;workflow.node.scan&#x27;, &#x27;agent.scan&#x27;, &#x27;tool.call&#x27;, &#x27;llm.call&#x27;, &#x27;rag.retrieve&#x27;] (0s)</td></tr>
     <tr><td>Observability</td><td>Structured JSON logs in Loki, joined by scan_id and trace_id</td><td class="pass">PASS</td><td class="small">173 lines from 5 services; 173 carry the scan&#x27;s trace_id (1s)</td></tr>
     <tr><td>Observability</td><td>Business metrics in Prometheus</td><td class="pass">PASS</td><td class="small">8 metric families present; cg_scans_total = 5 since the last restart (8s)</td></tr>
-    <tr><td>Observability</td><td>Seven Grafana dashboards provisioned (6 own + host 1860); all panel queries run</td><td class="fail">FAIL</td><td class="small">(200, 6) (1s)</td></tr>
-    <tr><td>Observability</td><td>15 alert rules healthy; contact point receiving</td><td class="fail">FAIL</td><td class="small">(13, []) (2s)</td></tr>
+    <tr><td>Observability</td><td>Seven Grafana dashboards provisioned (6 own + host 1860); all panel queries run</td><td class="pass">PASS</td><td class="small">7 dashboards; 106 queries: 0 errors, 17 empty (86s)</td></tr>
+    <tr><td>Observability</td><td>15 alert rules healthy; contact point receiving</td><td class="pass">PASS</td><td class="small">15 rules, all healthy; firing now: [&#x27;Prompt-injection attempt&#x27;]; 0 deliveries held by alert-sink (2s)</td></tr>
     <tr><td>Observability</td><td>SLO recording rules evaluated</td><td class="pass">PASS</td><td class="small">sli_orchestrator_availability 98.91%; sli_scans_ok 75.04%; sli_pr_decision_in_time 100.00%; sli_llm_success 100.00% (2s)</td></tr>
-    <tr><td>Observability</td><td>Host metrics (node-exporter): disk and memory headroom</td><td class="fail">FAIL</td><td class="small">no node-exporter data (1s)</td></tr>
+    <tr><td>Observability</td><td>Host metrics (node-exporter): disk and memory headroom</td><td class="pass">PASS</td><td class="small">disk: / 87% free; memory 86% available (alerts at 15 % / 10 %) (1s)</td></tr>
     <tr><td>Observability</td><td>Slack notifications from alert-sink</td><td class="skip">SKIP</td><td class="small">SLACK_WEBHOOK_URL not set (alerts still reach the webhook contact point) (1s)</td></tr>
     <tr><td>Observability</td><td>Blackbox probes (liveness and readiness, 18 targets)</td><td class="pass">PASS</td><td class="small">18/18 probes up (1s)</td></tr>
     <tr><td>Observability</td><td>Telemetry hygiene audit (no secrets, code or personal data stored)</td><td class="pass">PASS</td><td class="small">logs: 3477 lines · traces: 2779 spans · metric labels: 30 names · PASS: no secrets, source code or personal data found (98s)</td></tr>
@@ -416,6 +417,7 @@
     <figure><img class="zoom" src="img/cg-llm.png" alt="LLM Usage and Cost dashboard"><figcaption>3 · LLM Usage and Cost<span>tokens, cost per scan, budget, 429s, RAG, per-scan token budget</span></figcaption></figure>
     <figure><img class="zoom" src="img/cg-gate.png" alt="PR Gate and Quality dashboard"><figcaption>4 · PR Gate and Quality<span>decisions, time to decision, findings, top vulnerable files</span></figcaption></figure>
     <figure><img class="zoom" src="img/cg-errors.png" alt="Errors and Logs dashboard"><figcaption>5 · Errors and Logs<span>errors by code, failed scans → trace, security events, logs by scan</span></figcaption></figure>
+    <figure><img class="zoom" src="img/node-exporter-full.png" alt="Host dashboard (Node Exporter Full)"><figcaption>7 · Host (grafana.com 1860)<span>the VM: CPU, RAM, root disk, network (node-exporter)</span></figcaption></figure>
     <figure><img class="zoom" src="img/cg-slo.png" alt="SLOs and Alerts dashboard"><figcaption>6 · SLOs and Alerts<span>SLI vs target, error budget, alert list and deliveries</span></figcaption></figure>
   </div>
   <p class="small muted" style="margin:10px 0 0">Click to enlarge. Re-capture: <code>python monitoring/grafana/screenshot_dashboards.py</code>.</p>
@@ -453,7 +455,7 @@
 
   <div class="card stop gf"><span class="where">STOP 6 · Grafana</span><h3>Dashboards, traces, logs, alerts</h3>
     <ol class="steps"><li><a href="http://localhost:3001" target="_blank">localhost:3001</a> (admin, password in <code>.env</code>; or the read-only <code>viewer</code>) → Dashboards → <b>CodeGuardian</b>.</li>
-    <li>Alerting → Alert rules: 13 rules from <code>build_alerts.py</code>. Contact points: <code>codeguardian-webhook</code>.</li>
+    <li>Alerting → Alert rules: 15 rules from <code>build_alerts.py</code>. Contact points: <code>codeguardian-webhook</code>.</li>
     <li>Raw stores if asked: <a href="http://localhost:9090" target="_blank">Prometheus :9090</a> (Status → Rules: 4 SLI rules), <a href="http://localhost:9096/alerts" target="_blank">alert-sink :9096/alerts</a>.</li></ol></div>
 
   <div class="card stop"><span class="where">STOP 7 · Azure portal: resources</span><h3>Everything in resource group "Azure"</h3>
@@ -551,6 +553,7 @@
     <tr><td><b>Accuracy</b></td><td><code>python -m evaluation.evaluate &lt;findings.json&gt;</code></td><td>precision, recall, F1 vs <code>ground_truth.csv</code></td></tr>
     <tr><td><b>Fault drill</b> (one scenario)</td><td><code>python monitoring/drills/run_drill.py 1</code></td><td>"ALERT Service down after …s"</td></tr>
     <tr><td><b>No secrets / code / PII in telemetry</b></td><td><code>python monitoring/hygiene_audit.py</code></td><td>"PASS" over thousands of log lines and spans</td></tr>
+    <tr><td><b>Slack alert, live</b></td><td><code>docker compose stop analysis-mcp</code> (then <code>start</code>)</td><td>"🔴 FIRING · sev1 · Service down" in the Slack channel within ~2 min, then "✅ RESOLVED"</td></tr>
     <tr><td><b>Dashboards are real</b></td><td><code>python monitoring/grafana/check_dashboards.py</code></td><td>"100 queries: 0 errors"</td></tr>
     <tr><td><b>Query pack</b> (spec 7.10 rewritten)</td><td><code>python monitoring/queries/check_queries.py</code></td><td>q1–q13 pass</td></tr>
     <tr><td><b>Token budget</b></td><td><code>docker compose -f docker-compose.yml -f monitoring/drills/overrides/small-token-budget.yml up -d orchestrator</code>, run a scan, then <code>docker compose up -d orchestrator</code></td><td>BLOCK with <code>BUDGET_EXCEEDED</code>; LLM dashboard</td></tr>

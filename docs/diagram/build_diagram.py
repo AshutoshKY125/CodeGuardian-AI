@@ -196,10 +196,10 @@ text(60, 1302, "OBSERVABILITY (v1.1)", size=13, weight=800, fill=GRAF)
 text(232, 1302, "every service → OTLP → OpenTelemetry Collector · one scan_id + trace_id joins it all",
      size=12.5, fill=SLATE)
 plat = [
-    ("Prometheus", ["cg_* metrics · exemplars", "SLO recording rules · blackbox"]),
+    ("Prometheus", ["cg_* + host metrics · exemplars", "SLO rules · blackbox · node-exporter"]),
     ("Tempo", ["one trace per scan, 9 services", "service graph · span metrics"]),
     ("Loki + Alloy", ["JSON logs · error codes", "log line → trace link"]),
-    ("Grafana", ["6 dashboards · 13 alert rules", "webhook contact point · runbook"]),
+    ("Grafana", ["7 dashboards · 15 alert rules", "alerts → Slack · runbook"]),
 ]
 for (t, body), x in zip(plat, ax):
     card(x, 1314, 236, 96, GRAF, t, body=body, tint="#FFF7ED", title_size=15)

@@ -116,6 +116,7 @@ Every guide has the same shape: *why it exists → Level 1 foundations → Level
 - [ ] [Phase 16 · Grafana dashboards as code](v11_monitoring/phase16_skill1_grafana_dashboards.md)
 - [ ] [Phase 17 · Alerts, SLOs and incident response](v11_monitoring/phase17_skill1_alerts_slos_incidents.md)
 - [ ] [Phase 18 · Hardening: token budgets, prompt-injection events, telemetry audit, evaluation](v11_monitoring/phase18_skill1_hardening_cost_evaluation.md)
+- [ ] [Phase 19 · Host monitoring (1860), Slack alerts and deploying to a VM](v11_monitoring/phase19_skill1_host_monitoring_slack_deployment.md)
 
 ### Phase 13: Observability, evaluation, security
 - [ ] [Skill 1 · Observability with OpenTelemetry](phase13_observability_eval_security/phase13_skill1_observability_opentelemetry.md)

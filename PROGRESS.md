@@ -109,6 +109,24 @@ Verified after bootstrap:
 
 The wipe loses Cosmos memory (all findings show as *new* the next day) and Blob reports.
 
+## Host monitoring and Slack notifications (17 Dec 2026), done (Slack waits for a webhook URL)
+
+**Host monitoring:**
+- `node-exporter` (read-only host view, no published port) and Prometheus job `node`.
+- grafana.com dashboard **1860 rev 46**, provisioned from `monitoring/grafana/dashboards/node-exporter-full.json` (uid, title, tags and default datasource changed; nothing else).
+- Alerts *Host disk almost full* (< 15 % free on `/` or Docker's `/var/lib`, 5 min, sev2) and *Host memory pressure* (< 10 % available, 10 min, sev3), with runbook entries. **15 rules.**
+- On the VM: 4 cores, 16 GB, `/` 61 GB, 87 % free.
+
+**Slack:** alert-sink forwards each alert to a Slack Incoming Webhook when `SLACK_WEBHOOK_URL` is set.
+- **Message:** Block Kit, with icon, FIRING/RESOLVED, severity, summary, service/code, and **Open in Grafana** and **Runbook** buttons.
+- **Safety:** only `https://hooks.slack.com/` is accepted; delivery runs in the background with retries on 429/5xx; the URL is never logged; `SLACK_MIN_SEVERITY` filters; `GET /status` shows counts.
+- **Why alert-sink rather than Grafana's Slack contact point:** a provisioned Grafana contact point needs the URL at start-up (an empty one stops Grafana), so Slack stays optional this way.
+- Tested with a fake Slack server; the live test needs your webhook URL.
+
+**End-to-end on the VM:** **35 passed, 0 failed, 1 skipped** (Slack pending).
+
+**Found by deploying:** replacing the code folder left running containers on *stale bind mounts*: old dashboards, old rules, no new scrape job. `deploy_vm.sh` now restarts every container that mounts config.
+
 ## Deployment to Azure VM (17 Dec 2026), done
 
 **Live:** https://codeguardian-ashu.eastus.cloudapp.azure.com (UI, API, presentation; login = reviewer user + `VM_UI_PASSWORD` in `.env`). Grafana at `:8443`. The webhook `/webhooks/github` has no login and is HMAC-verified.

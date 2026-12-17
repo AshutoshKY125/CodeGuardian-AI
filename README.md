@@ -74,6 +74,7 @@ Without Docker, start the services with `uvicorn` / `python -m` (see `docker-com
 | Cloud deployment | **https://codeguardian-ashu.eastus.cloudapp.azure.com** (Azure VM `vm-cg-ashu`, HTTPS, login required; Grafana on `:8443`). Deploy or update: `bash deploy/vm/deploy_vm.sh`; see [deploy/vm/README.md](deploy/vm/README.md) |
 | End-to-end check | `python -m evaluation.e2e_check` checks every feature against the live stack (34/34 on 17 Dec) and writes `docs/e2e_report.md` plus the proof table in the presentation (`--no-github` skips PR writes, `--only <text>` re-runs some checks). Fault drill: `python monitoring/drills/run_drill.py [1-4]` |
 | Azure billing | Every Azure resource, SKU and billing meter, plus measured token use: [docs/azure_resources.md](docs/azure_resources.md) |
+| Host and Slack | node-exporter + dashboard **7 Host** (grafana.com 1860, provisioned from a pinned file) with disk and memory alerts. Slack: put an Incoming Webhook URL in `SLACK_WEBHOOK_URL` (`.env`) and alert-sink posts every alert (firing and resolved) to the channel; `SLACK_MIN_SEVERITY` filters, `curl localhost:9096/status` shows delivery counts |
 | Query pack | [monitoring/queries/queries.yaml](monitoring/queries/queries.yaml); run `python monitoring/queries/check_queries.py` to check it |
 
 Configuration lives in [monitoring/](monitoring/). The guides are in [study/v11_monitoring](study/v11_monitoring/).

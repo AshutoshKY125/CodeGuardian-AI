@@ -1,8 +1,8 @@
 # End-to-end feature check
 
-Run 2026-12-17 07:28 UTC by `python -m evaluation.e2e_check` against the Azure VM vm-cg-ashu (https://codeguardian-ashu.eastus.cloudapp.azure.com, checked through an SSH tunnel) with live Azure services.
+Run 2026-12-17 07:32 UTC by `python -m evaluation.e2e_check` against the Azure VM vm-cg-ashu (https://codeguardian-ashu.eastus.cloudapp.azure.com, checked through an SSH tunnel) with live Azure services.
 
-**32 passed · 3 failed · 1 skipped**
+**35 passed · 0 failed · 1 skipped**
 
 | Area | Feature | Result | Evidence |
 |---|---|---|---|
@@ -34,10 +34,10 @@ Run 2026-12-17 07:28 UTC by `python -m evaluation.e2e_check` against the Azure V
 | Observability | One trace per scan across all services | ✅ PASS | trace ae1f502fa345: 533 spans, 7 services; span kinds ['scan.run', 'workflow.node.scan', 'agent.scan', 'tool.call', 'llm.call', 'rag.retrieve'] (0s) |
 | Observability | Structured JSON logs in Loki, joined by scan_id and trace_id | ✅ PASS | 173 lines from 5 services; 173 carry the scan's trace_id (1s) |
 | Observability | Business metrics in Prometheus | ✅ PASS | 8 metric families present; cg_scans_total = 5 since the last restart (8s) |
-| Observability | Seven Grafana dashboards provisioned (6 own + host 1860); all panel queries run | ❌ FAIL | (200, 6) (1s) |
-| Observability | 15 alert rules healthy; contact point receiving | ❌ FAIL | (13, []) (2s) |
+| Observability | Seven Grafana dashboards provisioned (6 own + host 1860); all panel queries run | ✅ PASS | 7 dashboards; 106 queries: 0 errors, 17 empty (86s) |
+| Observability | 15 alert rules healthy; contact point receiving | ✅ PASS | 15 rules, all healthy; firing now: ['Prompt-injection attempt']; 0 deliveries held by alert-sink (2s) |
 | Observability | SLO recording rules evaluated | ✅ PASS | sli_orchestrator_availability 98.91%; sli_scans_ok 75.04%; sli_pr_decision_in_time 100.00%; sli_llm_success 100.00% (2s) |
-| Observability | Host metrics (node-exporter): disk and memory headroom | ❌ FAIL | no node-exporter data (1s) |
+| Observability | Host metrics (node-exporter): disk and memory headroom | ✅ PASS | disk: / 87% free; memory 86% available (alerts at 15 % / 10 %) (1s) |
 | Observability | Slack notifications from alert-sink | ⏭ SKIP | SLACK_WEBHOOK_URL not set (alerts still reach the webhook contact point) (1s) |
 | Observability | Blackbox probes (liveness and readiness, 18 targets) | ✅ PASS | 18/18 probes up (1s) |
 | Observability | Telemetry hygiene audit (no secrets, code or personal data stored) | ✅ PASS | logs: 3477 lines · traces: 2779 spans · metric labels: 30 names · PASS: no secrets, source code or personal data found (98s) |

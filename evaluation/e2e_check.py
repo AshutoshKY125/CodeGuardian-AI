@@ -19,6 +19,7 @@ import asyncio
 import hashlib
 import hmac
 import json
+import os
 import subprocess
 import sys
 import time
@@ -610,7 +611,7 @@ def write_report() -> None:
     lines = [
         "# End-to-end feature check",
         "",
-        f"Run {now} by `python -m evaluation.e2e_check` against the local Docker Compose stack with live Azure services.",
+        f"Run {now} by `python -m evaluation.e2e_check` against {TARGET} with live Azure services.",
         "",
         f"**{counts['PASS']} passed · {counts['FAIL']} failed · {counts['SKIP']} skipped**",
         "",
@@ -627,6 +628,7 @@ def write_report() -> None:
 
 
 NO_GITHUB = "--no-github" in sys.argv
+TARGET = os.environ.get("E2E_TARGET", "the local Docker Compose stack")  # e.g. the VM, via an SSH tunnel
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")  # Windows consoles default to cp1252

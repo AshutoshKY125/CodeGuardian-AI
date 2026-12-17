@@ -48,7 +48,8 @@ git archive --format=tar HEAD | "${SSH[@]}" "tar -x -C $DIR"
 log "4/7 Secrets: .env and GitHub App key (mode 600)"
 KEY_PATH="$(grep '^GITHUB_PRIVATE_KEY_PATH=' .env | cut -d= -f2- | tr -d '\r"')"
 [[ -n "$KEY_PATH" && -f "$KEY_PATH" ]] || { echo "GitHub App key file not found (GITHUB_PRIVATE_KEY_PATH)"; exit 1; }
-"${SSH[@]}" "umask 077; mkdir -p $DIR/secrets; cat > $DIR/secrets/github-app.pem" < "$KEY_PATH"
+# Readable only by the containers' non-root user (uid 10001), not even by the login user afterwards.
+"${SSH[@]}" "umask 077; mkdir -p $DIR/secrets; cat > /tmp/cg-key.\$\$ && sudo install -o 10001 -g 10001 -m 400 /tmp/cg-key.\$\$ $DIR/secrets/github-app.pem; rm -f /tmp/cg-key.\$\$" < "$KEY_PATH"
 VM_HOST="$VM_HOST" DIR="$DIR" "$PY" - <<'PYEOF' | "${SSH[@]}" "umask 077; cat > $DIR/.env.new"
 import os, pathlib
 drop = ("GITHUB_PRIVATE_KEY_PATH=", "VM_UI_PASSWORD=", "PUBLIC_HOST=", "UI_USER=", "UI_PASSWORD_HASH=", "DEPLOY_ENV=")

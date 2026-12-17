@@ -60,6 +60,15 @@ def check_github_app() -> None:
         raise ConfigError("GitHub App not configured")
     if s.github_private_key_path and not os.path.exists(s.github_private_key_path):
         raise ConfigError("GitHub App key file missing")
+    if s.github_app_id and not s.github_token:
+        # Exists is not enough (found on the VM: the key was there but unreadable by the container user,
+        # and /ready said ok while every clone failed). Load the key and sign an App JWT, offline.
+        from common.github_auth import _app_jwt
+
+        try:
+            _app_jwt()
+        except Exception as exc:
+            raise ConfigError(f"GitHub App key unusable ({type(exc).__name__})") from None
 
 
 def check_http(url_setting: str) -> Check:

@@ -200,3 +200,24 @@ def test_not_ready_is_rechecked_sooner_than_ready(monkeypatch):
     state["fail"] = False
     clock[0] += health.NOT_READY_TTL_S + 1  # well inside READY_TTL_S
     assert asyncio.run(r.run())[0] is True
+
+
+def test_github_app_readiness_fails_when_the_key_cannot_be_used(monkeypatch, tmp_path):
+    """Regression (VM deployment): /ready said ok while the key file was unreadable for the container user."""
+    import pytest
+
+    from common import health
+    from common.config import get_settings
+
+    bad = tmp_path / "app.pem"
+    bad.write_text("not a private key")
+    monkeypatch.setenv("GITHUB_APP_ID", "12345")
+    monkeypatch.setenv("GITHUB_PRIVATE_KEY_PATH", str(bad))
+    monkeypatch.setenv("GITHUB_PRIVATE_KEY", "")
+    monkeypatch.setenv("GITHUB_TOKEN", "")
+    get_settings.cache_clear()
+    try:
+        with pytest.raises(health.ConfigError, match="unusable"):
+            health.check_github_app()
+    finally:
+        get_settings.cache_clear()

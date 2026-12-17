@@ -1,0 +1,27 @@
+# VM deployment overlay (deploy/vm): adds the public HTTPS entry point. Every other port stays bound to
+# 127.0.0.1 on the VM (see docker-compose.yml), so only Caddy is reachable from the internet.
+#   docker compose -f docker-compose.yml -f deploy/vm/docker-compose.vm.yml up -d --build
+services:
+  caddy:
+    image: caddy:2.8.4
+    ports: ["80:80", "443:443", "8443:8443"]
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:?set PUBLIC_HOST in .env}
+      UI_USER: ${UI_USER:?set UI_USER in .env}
+      UI_PASSWORD_HASH: ${UI_PASSWORD_HASH:?set UI_PASSWORD_HASH in .env}
+    volumes:
+      - ./deploy/vm/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    restart: unless-stopped
+    networks: [codeguardian]
+    depends_on: [orchestrator, grafana]
+
+  grafana:
+    environment:
+      GF_SERVER_ROOT_URL: https://${PUBLIC_HOST}:8443/
+      GF_SECURITY_COOKIE_SECURE: "true"
+
+volumes:
+  caddy-data: {}
+  caddy-config: {}

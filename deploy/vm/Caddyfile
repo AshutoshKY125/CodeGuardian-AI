@@ -1,0 +1,37 @@
+# CodeGuardian AI on a VM (deploy/vm). Caddy terminates TLS with an automatic Let's Encrypt certificate.
+#   https://{$PUBLIC_HOST}        app + API (login required) and the GitHub webhook (HMAC, no login)
+#   https://{$PUBLIC_HOST}:8443   Grafana (its own login)
+# The app identifies callers by X-User. Here that header is ALWAYS set from the authenticated login,
+# so it cannot be spoofed from the internet.
+{$PUBLIC_HOST} {
+	encode gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
+
+	# GitHub webhooks: verified by HMAC in the orchestrator; no login, no X-User.
+	handle /webhooks/github {
+		request_header -X-User
+		reverse_proxy orchestrator:8000
+	}
+	# Liveness for external monitors.
+	handle /health {
+		reverse_proxy orchestrator:8000
+	}
+	handle {
+		basic_auth {
+			{$UI_USER} {$UI_PASSWORD_HASH}
+		}
+		reverse_proxy orchestrator:8000 {
+			header_up X-User {http.auth.user.id}
+		}
+	}
+}
+
+{$PUBLIC_HOST}:8443 {
+	encode gzip
+	reverse_proxy grafana:3000
+}

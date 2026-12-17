@@ -137,7 +137,7 @@ The whole monitoring stack runs in `docker-compose.monitoring.yml` next to the a
 5. ✅ Phase 17: alerts, SLOs, runbook, drill (done 16 Dec).
 6. ✅ Phase 18: hardening and evaluation re-run (done 17 Dec).
 7. ✅ Phase 19: presentation and demo update, end-to-end check 34/34 (done 17 Dec).
-8. Phase 12: final deploy (demo day).
+8. ✅ Deployment: Azure VM `vm-cg-ashu` with HTTPS, 34/34 end-to-end on the VM (17 Dec). The Container Apps variant (Phase 12) remains available.
 
 ## 4. Gate policy (implemented in code, tested in unit tests)
 

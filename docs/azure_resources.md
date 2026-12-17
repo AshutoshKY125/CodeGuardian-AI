@@ -1,6 +1,6 @@
 # Azure resources used by CodeGuardian AI (billing cross-check)
 
-Read live with `az` on **17 Dec 2026**: subscription *Azure subscription 1*, resource group **`Azure`**, region **East US**. This account has *Contributor* on the resource group only, so it cannot read Cost Management. Use this list to filter the bill by resource name.
+Read live with `az` on **17 Dec 2026** (updated after the VM deployment): subscription *Azure subscription 1*, resource group **`Azure`**, region **East US**. This account has *Contributor* on the resource group only, so it cannot read Cost Management. Use this list to filter the bill by resource name.
 
 **How to check the bill:** Azure portal → Cost Management → Cost analysis → scope *resource group `Azure`* → group by **Resource** → filter by the names below. Everything CodeGuardian creates has `ashu` or `cgashu` in its name.
 
@@ -38,6 +38,21 @@ From Prometheus (`cg_llm_tokens`, recorded since the monitoring stack started on
 | RAG retrievals (each = 1 embedding call + 1 search query) | 204 |
 
 Not covered by these numbers: model usage on 14–15 Dec (before monitoring), embedding tokens for the daily re-ingest (11 small documents), and the smoke test's 1 chat + 1 embedding call each morning.
+
+## 1b. Deployment VM (created 17 Dec 2026, `deploy/vm/`)
+
+Runs the whole system (9 services + the Grafana monitoring stack) at **https://codeguardian-ashu.eastus.cloudapp.azure.com**. It uses the same AI, Search, Cosmos and Storage resources as section 1.
+
+| Resource name | Type | SKU | Billing |
+|---|---|---|---|
+| `vm-cg-ashu` | Virtual machine, Ubuntu 24.04 | **Standard_D4s_v4** (4 vCPU, 16 GB) | **per hour while running** (Linux pay-as-you-go, about USD 0.19/h ≈ USD 140/month if never stopped). `az vm deallocate -g Azure -n vm-cg-ashu` stops compute billing |
+| `vm-cg-ashu-osdisk` | Managed disk | Premium SSD LRS, 64 GB (P6) | monthly per disk tier, billed even when the VM is deallocated |
+| `vm-cg-ashu-ip` | Public IP, Standard, static, DNS name `codeguardian-ashu` | Standard | per hour |
+| `vm-cg-ashuVMNic` | Network interface | — | free |
+| `vm-cg-ashuVNET` | Virtual network | — | free (data transfer billed per GB out) |
+| `vm-cg-ashu-nsg` | Network security group: 22 from the admin IP only; 80, 443, 8443 public | — | free |
+
+East US had no quota for the DSv5 family, so DSv4 is used. All six resources contain `cg-ashu`.
 
 ## 2. Optional, created only when switched on
 
@@ -78,7 +93,7 @@ Not present today. They were created for the Phase 12 deployment and deleted by 
 - `vm-codeguardian` (with its disk, NIC, IP and NSG);
 - `vnet-westus-1`.
 
-**Note on similar names:** the `*-codeguard-6fvq4` set and `vm-codeguardian` use the project's name but were *not* created by this project. Ours always contain `ashu`.
+**Note on similar names:** the `*-codeguard-6fvq4` set and `vm-codeguardian` (West US, D4as_v6, created 17 Dec 04:45 UTC, tag `app=codeguardian`) use the project's name, but this project did not create them. Ours always contain `ashu`. If `vm-codeguardian` belongs to your team, count it separately: it bills per hour while running.
 
 Regenerate this list:
 ```bash

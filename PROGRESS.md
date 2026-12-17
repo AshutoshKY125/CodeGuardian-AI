@@ -109,6 +109,27 @@ Verified after bootstrap:
 
 The wipe loses Cosmos memory (all findings show as *new* the next day) and Blob reports.
 
+## Deployment to Azure VM (17 Dec 2026), done
+
+**Live:** https://codeguardian-ashu.eastus.cloudapp.azure.com (UI, API, presentation; login = reviewer user + `VM_UI_PASSWORD` in `.env`). Grafana at `:8443`. The webhook `/webhooks/github` has no login and is HMAC-verified.
+
+**VM:** `vm-cg-ashu`, Ubuntu 24.04, Standard_D4s_v4 (East US had no DSv5 quota), 64 GB Premium SSD, static IP with DNS label `codeguardian-ashu`.
+- **Network:** NSG allows 22 from the admin IP only; 80, 443 and 8443 are public. Every service port is bound to 127.0.0.1.
+
+**Deployment:** `deploy/vm/deploy_vm.sh` is repeatable. It copies the committed code, writes `.env` (mode 600), installs the GitHub App key for uid 10001 (mode 400), builds and starts Compose with the overlay `deploy/vm/docker-compose.vm.yml`, creates the Grafana viewer, and checks health.
+- **Caddy:** Let's Encrypt TLS, plus basic auth that *overwrites* `X-User` with the authenticated user, so the header can't be spoofed. Verified from outside: 401 without login, a forged `X-User` replaced, forged webhook 401, internal ports unreachable.
+
+**End-to-end on the VM** (SSH tunnel): **34/34 PASS**. Full scan 33 s; PR #1 blocked in 19 s; PR #2 approved in 10 s; P 0.846, R 0.917; telemetry audit PASS.
+
+**Found by deploying:**
+1. Git Bash converted `/home/...` paths. Fixed with `MSYS_NO_PATHCONV`.
+2. The GitHub App key was unreadable by the containers' uid 10001. Docker Desktop on Windows hides file permissions, so it never showed locally. Every clone failed, **while `/ready` said `github_app: ok`**. Fixed: the deploy script installs the key for uid 10001, and readiness now signs an App JWT (regression test).
+
+**Open:**
+- The GitHub App webhook URL is still `https://example.com/placeholder`; it needs your OK to point it at the VM.
+- The VM bills per hour (`az vm deallocate` to pause).
+- The nightly clean-up may delete it.
+
 ## v1.1 Phase 19: end-to-end check, presentation and handover (17 Dec 2026), done
 
 **End-to-end checker:** `evaluation/e2e_check.py` exercises every feature live and writes `docs/e2e_report.md` / `.json`, plus the proof table in `presentation.html`. **34/34 PASS** covering:

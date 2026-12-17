@@ -109,6 +109,32 @@ Verified after bootstrap:
 
 The wipe loses Cosmos memory (all findings show as *new* the next day) and Blob reports.
 
+## v1.1 Phase 17: alerts, SLOs and incident response (16–17 Dec 2026), done
+
+**Alerts as code:** `monitoring/grafana/build_alerts.py` generates Grafana-managed alerting (`provisioning/alerting/codeguardian.yaml`):
+- **12 rules:** the 11 from spec 7.7 plus "Critical error code" for the taxonomy's alert-worthy codes. Each has a severity, a summary, a runbook link and a dashboard panel link.
+- **Contact point:** the local `alert-sink` webhook (`monitoring/alert_sink/sink.py`, port 9096; deliveries also logged to Loki).
+- **Policy:** group wait 10 s.
+
+**SLOs:** 4 Prometheus recording rules (`monitoring/prometheus/rules/slo.rules.yml`), plus a log-based report-validity SLI. Dashboard **6 SLOs and Alerts** shows SLI vs target, error budget left, the alert list and deliveries.
+
+**Runbook:** `monitoring/runbook.md`, one Confirm / Mitigate / Verify / Escalate entry per alert, plus the incident template.
+
+**Drill (spec 7.11, report `monitoring/drills/2026-12-16-drill.md`):** all 4 scenarios fired alerts that reached the contact point, **time to detect 56 s – 3 min 28 s (SLO ≤ 5 min met)**; recovery 3–17 s.
+1. analysis-mcp stopped: Service down, Container instability, Gate fail-closed spike.
+2. Wrong deployment: Critical error code `CONFIG_ERROR`, Exception spike.
+3. 10 forged webhooks: Webhook anomaly.
+4. Time budget 20 s: Critical error code `SCAN_TIMEOUT`, Scans failing.
+
+**Found and fixed:**
+- **Incomplete PR scans were counted as `block`, not `fail_closed`,** so the fail-closed alert missed them. Fixed; it fired in the re-run.
+- **Alert-sink log lines took the alert's `service` label.** Now logged as `alert_service`.
+- **The PR-decision SLI matched no bucket:** OTel exports `le="300000.0"`.
+- **Grafana crash-looped on `__dashboardUid__` without `__panelId__`.** Panel ids are now resolved by title.
+- **Docker Desktop had stopped during the session.** Restarted; the availability SLO (97.4 %) shows the outage.
+
+**Open:** a second probe location (Azure, Phase 12); email or Teams/Discord receivers once available; the "no webhooks on an active repository" check; burn-rate alerts.
+
 ## v1.1 Phase 16: five Grafana dashboards (16 Dec 2026), done
 
 **Dashboards as code:** `monitoring/grafana/build_dashboards.py` generates the five spec 7.6 dashboards into `monitoring/grafana/dashboards/` (provisioned, folder *CodeGuardian*):

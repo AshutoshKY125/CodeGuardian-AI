@@ -134,7 +134,7 @@ The whole monitoring stack runs in `docker-compose.monitoring.yml` next to the a
 2. ✅ Phase 14: logs → Alloy → Loki (done 16 Dec).
 3. ✅ Phase 15: error taxonomy, retries, `/ready`, blackbox (done 16 Dec).
 4. ✅ Phase 16: five dashboards (done 16 Dec).
-5. Phase 17: alerts, SLOs, runbook, drill.
+5. ✅ Phase 17: alerts, SLOs, runbook, drill (done 16 Dec).
 6. Phase 18: hardening and evaluation re-run.
 7. Phase 19: presentation and demo update.
 8. Phase 12: final deploy (demo day).
@@ -183,7 +183,7 @@ The whole monitoring stack runs in `docker-compose.monitoring.yml` next to the a
 - [ ] Blocked and approved PRs visible in GitHub with branch protection on
 - [ ] Evaluation sheet meets the targets above
 - [ ] One end-to-end trace per scan in Grafana/Tempo; structured logs in Loki joined by `trace_id` and `scan_id`
-- [ ] Five Grafana dashboards with live data; 11 alert rules; SLO tiles; runbook and error catalogue
+- [x] Five Grafana dashboards with live data (plus an SLO dashboard); 11 alert rules (+1); SLO tiles; runbook and error catalogue
 - [ ] Incident drill (4 scenarios) recorded with detection and recovery times
 - [ ] Telemetry contains no secrets, source code or personal data (tested)
 - [ ] Design note including the LangGraph vs MAF comparison and monitoring lessons

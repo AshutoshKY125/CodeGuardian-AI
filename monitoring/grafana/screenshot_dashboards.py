@@ -15,7 +15,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[2]
-UIDS = ["cg-platform", "cg-agents", "cg-llm", "cg-gate", "cg-errors"]
+UIDS = ["cg-platform", "cg-agents", "cg-llm", "cg-gate", "cg-errors", "cg-slo"]
 
 
 def env(key: str, default: str = "") -> str:

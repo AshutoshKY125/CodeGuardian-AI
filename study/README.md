@@ -114,7 +114,7 @@ Every guide has the same shape: *why it exists → Level 1 foundations → Level
 - [ ] [Phase 14 · Structured logging with Loki and Grafana Alloy](v11_monitoring/phase14_skill1_structured_logging_loki.md)
 - [ ] [Phase 15 · Error tracking, retries and health probes](v11_monitoring/phase15_skill1_error_tracking.md)
 - [ ] [Phase 16 · Grafana dashboards as code](v11_monitoring/phase16_skill1_grafana_dashboards.md)
-- [ ] Phase 17 · Alerts, SLOs, incident response *(to come)*
+- [ ] [Phase 17 · Alerts, SLOs and incident response](v11_monitoring/phase17_skill1_alerts_slos_incidents.md)
 
 ### Phase 13: Observability, evaluation, security
 - [ ] [Skill 1 · Observability with OpenTelemetry](phase13_observability_eval_security/phase13_skill1_observability_opentelemetry.md)

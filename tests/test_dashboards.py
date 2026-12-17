@@ -22,13 +22,14 @@ def test_committed_json_matches_the_generator():
         )
 
 
-def test_five_dashboards_with_unique_uids_and_panel_ids():
+def test_six_dashboards_with_unique_uids_and_panel_ids():
     assert sorted(d["uid"] for d in BUILT.values()) == [
         "cg-agents",
         "cg-errors",
         "cg-gate",
         "cg-llm",
         "cg-platform",
+        "cg-slo",
     ]
     for d in BUILT.values():
         ids = [p["id"] for p in d["panels"]]

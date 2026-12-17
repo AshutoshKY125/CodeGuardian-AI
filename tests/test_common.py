@@ -152,3 +152,25 @@ def test_pr_scan_fails_closed_when_checkout_is_not_the_pr_head(monkeypatch):
     assert ok == {"status": "running"}
     full = asyncio.run(graph.prepare_repo(pr | {"mode": "full", "head_sha": None}))
     assert full == {"status": "running"}
+
+
+def test_incomplete_pr_scan_counts_as_fail_closed(monkeypatch):
+    """Regression (Phase 17 drill): an incomplete PR scan is blocked by policy ("fail closed: scan failed or
+    incomplete") and must be counted as fail_closed, or the fail-closed alert never sees it."""
+    from common import telemetry
+    from services.orchestrator import graph
+
+    calls = []
+    monkeypatch.setattr(telemetry, "record_decision", lambda d, **kw: calls.append((d, kw)))
+    monkeypatch.setattr(telemetry, "record_scan", lambda **kw: None)
+
+    class Store:
+        def save_run(self, *a, **k):
+            pass
+
+    monkeypatch.setattr(graph, "get_store", lambda: Store())
+    s = {"scan_id": "s1", "repo": "o/r", "mode": "pr", "pr_number": 1, "scan_complete": False,
+         "decision": {"decision": "block", "reason": "fail closed: scan failed or incomplete"},
+         "scan_meta": {"tool_errors": {"run_bandit": "[TOOL_ERROR] X"}}}  # fmt: skip
+    graph._save_run(s, "awaiting_review", {})
+    assert calls == [("block", {"fail_closed": True})]

@@ -554,7 +554,87 @@ def errors_logs() -> dict:
                      [v_service(), v_repository(), v_text("scan_id", "Scan id", "")])  # fmt: skip
 
 
-BUILDERS = [platform_health, agent_performance, llm_usage, pr_gate, errors_logs]
+# ------------------------------------------------------------------ 6. SLOs and Alerts (Phase 17)
+# (title, SLI query, target, window, description). Prometheus SLIs are recording rules in
+# monitoring/prometheus/rules/slo.rules.yml; the report SLI comes from run logs.
+REPORT_OK = (
+    '{service="orchestrator"} | json | event="scan.completed" and build_count >= 1 and build_count <= 2'
+)
+REPORT_ALL = '{service="orchestrator"} | json | (event="scan.completed" and build_count >= 1) or failed_step="validate_report"'
+SLOS = [
+    (
+        "Orchestrator availability",
+        "cg:sli_orchestrator_availability:ratio_30d",
+        0.99,
+        "30 d",
+        "Successful /health probes.",
+        PROM,
+    ),
+    (
+        "PR decisions within 5 min",
+        "cg:sli_pr_decision_in_time:ratio_30d",
+        0.95,
+        "30 d",
+        "Gate decisions delivered in under 5 minutes.",
+        PROM,
+    ),
+    (
+        "Scans without system error",
+        "cg:sli_scans_ok:ratio_7d",
+        0.95,
+        "7 d",
+        "Scans that finished ok (not failed, timed out or incomplete).",
+        PROM,
+    ),
+    (
+        "Reports valid on 1st or 2nd attempt",
+        f"sum(count_over_time({REPORT_OK} [7d])) / sum(count_over_time({REPORT_ALL} [7d]))",
+        0.98,
+        "7 d",
+        "Reports approved by the Report Validator within two builds (from run logs).",
+        LOKI,
+    ),
+    (
+        "LLM calls succeeding",
+        "cg:sli_llm_success:ratio_7d",
+        0.99,
+        "7 d",
+        "Model calls that succeeded, retries included.",
+        PROM,
+    ),
+]
+
+
+def slos_alerts() -> dict:
+    g = Grid()
+    header(g)
+    g.row("Service level objectives (spec 7.8): SLI vs target")
+    for title, expr, target, window, desc, ds in SLOS:
+        th = steps((None, RED), (target - (1 - target), AMBER), (target, GREEN))  # amber: within one budget
+        g.add(stat(f"{title} ({window}, target {target:.0%})", expr, unit="percentunit", decimals=2, th=th, ds=ds,
+                   no_value="–", desc=f"{desc} Green: at or above the {target:.0%} target."), 5 if title != SLOS[-1][0] else 4, 5)  # fmt: skip
+    g.row("Error budget left (1 = untouched, 0 = spent, below 0 = SLO broken)")
+    for title, expr, target, _window, _, ds in SLOS:
+        budget = f"1 - (1 - ({expr})) / {1 - target:.4f}"
+        g.add(stat(f"{title}: budget left", budget, unit="percentunit", decimals=0, ds=ds, no_value="–",
+                   th=steps((None, RED), (0, AMBER), (0.25, GREEN))), 5 if title != SLOS[-1][0] else 4, 4)  # fmt: skip
+    g.row("Alerts")
+    al = {"type": "alertlist", "title": "Alert rules (firing and pending first)", "description": "Grafana-managed rules "
+          "from monitoring/grafana/build_alerts.py. Each links to its runbook entry and dashboard panel.",
+          "options": {"viewMode": "list", "groupMode": "default", "groupBy": [], "maxItems": 20, "sortOrder": 1,
+                      "dashboardAlerts": False, "alertName": "", "alertInstanceLabelFilter": "", "folder": None,
+                      "datasource": "grafana", "showInstances": True,
+                      "stateFilter": {"firing": True, "pending": True, "noData": False, "normal": True, "error": True}}}  # fmt: skip
+    g.add(al, 10, 12)
+    g.add(logs("Alert deliveries (contact point: alert-sink webhook)",
+               '{service="alert-sink"} | json | event="alert.received" | line_format "{{.status}} {{.severity}} {{.alertname}} {{.alert_service}}{{.code}} - {{.summary}}"',
+               desc="Every notification Grafana delivered to the webhook, firing and resolved."), 14, 12)  # fmt: skip
+    return dashboard("cg-slo", "CodeGuardian · 6 SLOs and Alerts",
+                     "Are we meeting our objectives, how much error budget is left, and what is alerting?", g,
+                     [v_service()])  # fmt: skip
+
+
+BUILDERS = [platform_health, agent_performance, llm_usage, pr_gate, errors_logs, slos_alerts]
 
 
 def build() -> dict[str, str]:

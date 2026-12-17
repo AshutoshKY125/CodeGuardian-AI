@@ -1,0 +1,166 @@
+# CodeGuardian runbook (Phase 17)
+
+One entry per alert in `monitoring/grafana/build_alerts.py` (spec 7.7 and 7.11). Every alert notification carries `runbook_url` (this file plus the anchor) and links to the dashboard panel that explains it.
+
+**How to use it:** read the summary in the notification, then follow **Confirm → Mitigate → Verify → Escalate**. Look up error codes in [error_catalogue.md](error_catalogue.md). Then write a short entry in the incident log (template at the end).
+
+**Where things are**
+
+| Need | Go to |
+|---|---|
+| Grafana (dashboards, Explore, alert list) | http://localhost:3001, folder **CodeGuardian**; dashboard **6 SLOs and Alerts** lists firing rules and deliveries |
+| Alerts delivered to the contact point | `http://localhost:9096/alerts`, or Loki `{service="alert-sink"}` |
+| One scan end to end | Errors and Logs → *Log search by scan id*, or Loki `{container=~".+"} \| scan_id="scan-…"` |
+| A trace | expand a log line → **trace_id** link, or Tempo TraceQL `{ name = "scan.run" }` |
+| Readiness of every service | `curl http://localhost:<port>/ready` (codes only) or Prometheus `probe_success == 0` |
+
+**Severities:** **sev1**: act now, the gate or a service is down. **sev2**: act within the hour; PRs are blocked or failing. **sev3**: next working day; degradation or cost.
+
+**Owners (escalation):** service owner = the developer on duty for CodeGuardian; platform owner = whoever owns the Azure subscription and quotas; security contact = repository admin; tech lead = budget decisions.
+
+---
+
+## High failure rate
+
+*sev2. More than 5 % of a service's requests have failed for 5 minutes.*
+
+- **Confirm:** Platform Health → *Failure rate per service* and *HTTP status codes*. Errors and Logs → *Errors by code and service* for the code, and *Recent ERROR logs* filtered by the service. Check for a recent deployment (`docker compose ps`; in Azure, the revision list).
+- **Mitigate:** roll back to the previous image or revision. Restart the failing service (`docker compose restart <service>`). If one dependency fails (see `/ready`), fix that first.
+- **Verify:** the failure rate is under 5 % and the alert resolves (notification `resolved`).
+- **Escalate to:** service owner.
+
+## Scan duration degraded
+
+*sev3. p95 scan duration over the last 15 minutes is above 5 minutes (the PR-gate target).*
+
+- **Confirm:** Agent Performance → *Slowest steps by agent* (which step grew?) and *Tool p95 duration*. LLM Usage and Cost → *Model latency p50 / p95*. Open an exemplar on *Scan duration p50 / p95* to see a slow scan's trace.
+- **Mitigate:**
+  - model latency → reduce parallel LLM calls, or use a faster deployment;
+  - analysers → check `analysis-mcp` CPU on Platform Health;
+  - large repositories → lower `MAX_FILES`.
+- **Verify:** p95 is back under 5 minutes in the next 15-minute window.
+- **Escalate to:** service owner. Platform owner if Azure OpenAI is slow.
+- **Note (drill 4):** this alert does **not** fire when scans *time out* early, because a lowered budget makes scans shorter. Timeouts are caught by *Scans failing* and *Critical error code* (`SCAN_TIMEOUT`).
+
+## Scans failing
+
+*sev2. More than 3 scans failed or timed out in 30 minutes.*
+
+- **Confirm:** Errors and Logs → *Failed and incomplete scans*. Each line shows repository, mode, `error_code` and `failed_step`; open the trace link. Look the code up in the error catalogue.
+- **Mitigate by code:**
+  - `TOOL_ERROR`: start the MCP server.
+  - `CONFIG_ERROR`: fix the setting and restart the agent.
+  - `A2A_UNREACHABLE`: start the agent.
+  - `SCAN_TIMEOUT`: restore `SCAN_TIMEOUT_SECONDS`, or find the slow step.
+  - `STORE_ERROR`: run the Azure bootstrap (resources may have been deleted).
+- **Verify:** a new scan completes. Re-run affected PR checks (push an empty commit or re-request the check).
+- **Escalate to:** service owner.
+
+## Container instability
+
+*sev1. A container restarted more than 3 times in 15 minutes, or a service has no ready replica.*
+
+- **Confirm:** Platform Health → *Restarts* and *Readiness (/ready)*. Then `docker compose logs --tail 100 <service>` for the crash reason, and `curl localhost:<port>/ready` for the failing dependency code.
+- **Mitigate:**
+  - crash loop after a change → roll back;
+  - readiness `CONFIG_ERROR` / `STORE_ERROR` on several services at once → Azure resources were deleted: `bash infra/bootstrap_daily.sh`;
+  - out of memory → raise the limit.
+- **Verify:** *Readiness* tiles are all READY and restarts stop increasing.
+- **Escalate to:** service owner. Platform owner for Azure resources.
+
+## Service down
+
+*sev1. A service doesn't answer `/health` (blackbox probe, every 10 s).*
+
+- **Confirm:** Platform Health → *Liveness (/health)*. Run `docker compose ps <service>`, and `docker compose logs --tail 50 <service>`.
+- **Mitigate:** `docker compose up -d <service>`. If Docker itself is down, start Docker Desktop, then `docker compose up -d`.
+- **Verify:** the tile shows UP and the alert resolves. Then check *Scans failing* and *Gate fail-closed spike*: PRs scanned during the outage failed closed and need re-running.
+- **Escalate to:** service owner.
+- **Note:** spec 7.7 asks for "2 locations". Locally there is one probe; on Azure, add a second probe from outside the environment.
+
+## LLM throttling
+
+*sev3. More than 10 % of model calls were rate limited (429) over 10 minutes.*
+
+- **Confirm:** LLM Usage and Cost → *429 and timeout rate*, *Tokens per minute by deployment and agent*. Check quota (TPM) for the deployment in Azure AI Foundry.
+- **Mitigate:** reduce parallelism (the scanner's semaphore of 4, fewer concurrent scans), raise the deployment's TPM, or use a second deployment. Backoff is already on (SDK retries plus counting).
+- **Verify:** the 429 share is under 10 % and scans are not failing with `LLM_RATE_LIMIT`.
+- **Escalate to:** platform owner (quota).
+
+## Token budget exceeded
+
+*sev3. More than 2,000,000 tokens in 24 hours, or a scan hit its per-scan token budget (`BUDGET_EXCEEDED`).*
+
+- **Confirm:** LLM Usage and Cost → *Tokens by agent and kind*, *Estimated cost per scan*. PR Gate and Quality → *Decisions by repository* shows which repository is scanning most. For `BUDGET_EXCEEDED`, Errors and Logs → *Failed and incomplete scans*.
+- **Mitigate:** lower `MAX_FILES` / `MAX_TOKENS_PER_FILE`, fix loops (report rebuilds on Agent Performance), cache by file hash, and pause noisy repositories.
+- **Verify:** tokens per scan are back to the normal ~11 k.
+- **Escalate to:** tech lead.
+
+## Webhook anomaly
+
+*sev2, security. More than 5 webhooks with a bad signature in 10 minutes.*
+
+- **Confirm:** Errors and Logs → *Webhook events by outcome*. Loki `{service="orchestrator"} | json | event="webhook.rejected"`. Compare with GitHub → repository → Settings → Webhooks → *Recent deliveries*. If GitHub shows the same deliveries failing, the secret is wrong; if GitHub shows nothing, someone else is sending requests.
+- **Mitigate:**
+  - wrong secret after a rotation → put the same secret in GitHub and `.env` / Key Vault;
+  - tampering suspected → rotate the webhook secret, and restrict ingress.
+
+  No scan starts from a rejected request, so there is nothing to undo.
+- **Verify:** new deliveries are `accepted`.
+- **Escalate to:** security contact.
+- **Not implemented yet:** the spec's "no webhook events for the expected period on an active repository" check. Locally there is no steady webhook traffic, so it would always fire.
+
+## Gate fail-closed spike
+
+*sev2. More than 2 PR decisions failed closed in 30 minutes. PRs are being blocked because of system faults, not findings.*
+
+- **Confirm:** Errors and Logs → *Failed and incomplete scans* filtered to `pr`: look at `error_code` and `failed_step` on the affected runs.
+- **Mitigate:** fix the failing dependency (see *Scans failing* by code). `VALIDATION_FAILED at prepare_repo` with "not the PR head" means the branch moved during the scan; the new push starts a new scan.
+- **Verify:** re-run the affected PR checks; decisions should be approve, warn or block on findings.
+- **Escalate to:** service owner.
+
+## Exception spike
+
+*sev3. At least 5 exceptions in 15 minutes and more than 3 times the 24-hour baseline.*
+
+- **Confirm:** Errors and Logs → *Top exceptions* (type and service) and *Recent ERROR logs*. Open one line, then its trace.
+- **Mitigate:** depends on the exception. A new type after a change → roll back. `OpenAIModelNotFoundError` → wrong deployment name (`CONFIG_ERROR`).
+- **Verify:** the exception rate is back near the baseline.
+- **Escalate to:** service owner.
+
+## Cost budget
+
+*sev3. Estimated LLM spend over 30 days reached 80 % of the 20 USD monthly budget.*
+
+- **Confirm:** LLM Usage and Cost → *Estimated cost per hour vs budget*, *Estimated cost per scan*. The Azure budget alert for the resource group (bootstrap `BUDGET_EMAIL`) covers all resources at 80 % and 100 %.
+- **Mitigate:** as for *Token budget exceeded*. Agree a new budget with the tech lead before raising it (`MONTHLY_LLM_BUDGET_USD` in `build_alerts.py`).
+- **Escalate to:** tech lead.
+
+## Critical error code
+
+*sev2. `CONFIG_ERROR`, `A2A_AUTH`, `A2A_UNREACHABLE`, `SCAN_TIMEOUT` or `BUDGET_EXCEEDED` occurred in the last 10 minutes. Spec 7.9 marks these "alert: yes".*
+
+- **Confirm:** the notification names the code and component. Errors and Logs → *Errors by code and service*. Then follow the code's row in the [error catalogue](error_catalogue.md).
+- **Mitigate:**
+  - `CONFIG_ERROR`: correct the setting (deployment name, key, endpoint) and restart the service. Check `/ready`.
+  - `A2A_UNREACHABLE`: start the agent.
+  - `A2A_AUTH`: the shared token or Entra audience doesn't match.
+  - `SCAN_TIMEOUT`: restore the budget or find the slow step.
+  - `BUDGET_EXCEEDED`: see *Token budget exceeded*.
+- **Escalate to:** service owner (platform owner for credentials).
+
+---
+
+## Incident log template
+
+```
+Incident: <alert> on <date>          Severity: sevN
+Detected: <time the notification arrived>   Started: <time of first failure>   Resolved: <time>
+Time to detect: <detected - started>        Time to recover: <resolved - detected>
+Impact: <scans/PRs affected, fail-closed decisions>
+Root cause: <error code, what was wrong>
+Fix: <what was done>
+Follow-ups: <alert/dashboard/code changes>
+```
+
+Drill reports: [monitoring/drills/](drills/).

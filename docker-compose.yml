@@ -162,6 +162,15 @@ services:
     networks: [codeguardian]
     depends_on: [loki]
 
+  alert-sink:                                 # Phase 17: Grafana webhook contact point (local)
+    image: python:3.11-slim
+    command: ["python", "-u", "/app/sink.py"]
+    user: "65534"
+    volumes: ["./monitoring/alert_sink/sink.py:/app/sink.py:ro"]
+    ports: ["127.0.0.1:9096:8080"]
+    restart: unless-stopped
+    networks: [codeguardian]
+
   grafana:
     image: grafana/grafana:11.5.2
     environment:

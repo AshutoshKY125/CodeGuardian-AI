@@ -355,7 +355,10 @@ def _save_run(s: dict, status: str, blobs: dict, *, fail_closed: bool = False, o
     elif final:
         record_scan(mode=mode, status=metric_status, duration_s=elapsed, findings=s.get("validated_findings"))
         if mode == "pr":
-            record_decision((s.get("decision") or {}).get("decision"), fail_closed=fail_closed)
+            # The gate also fails closed by policy when the scan is incomplete (scan_ok=False); count that
+            # as fail_closed too, not as a findings-based block (found in the Phase 17 drill).
+            closed = fail_closed or not complete
+            record_decision((s.get("decision") or {}).get("decision"), fail_closed=closed)
             pr_time_to_decision_ms.record(elapsed * 1000)
     decision = (s.get("decision") or {}).get("decision")
     set_attrs(status=status, decision=decision, findings_count=len(s.get("validated_findings", [])),

@@ -4,7 +4,8 @@
 Writes monitoring/grafana/provisioning/alerting/codeguardian.yaml (JSON is valid YAML) with:
   - one contact point, the local `alert-sink` webhook (monitoring/alert_sink/sink.py);
   - the notification policy (group by alert, 10 s group wait so drills are detected quickly);
-  - the alert rules: the 11 of spec 7.7 plus "Critical error code" for the codes spec 7.9 marks "alert: yes".
+  - the alert rules: the 11 of spec 7.7, "Critical error code" for the codes spec 7.9 marks "alert: yes", and
+    "Prompt-injection attempt" (Phase 18 security event).
 
 Each rule has a severity label (sev1..sev3), a summary, a runbook link (monitoring/runbook.md) and a link to
 the dashboard panel that explains it. Provisioned rules cannot be edited in the Grafana UI: change this file.
@@ -118,6 +119,11 @@ RULES = [
                 f'(sum(increase(cg_llm_tokens{{kind="prompt"}}[30d])) * {PRICE_IN} + sum(increase(cg_llm_tokens{{kind="completion"}}[30d])) * {PRICE_OUT})'
                 f" / 1e6 / {MONTHLY_LLM_BUDGET_USD}", 300)},
          "$A >= 0.8", "0s", ("cg-llm", "Estimated cost per hour vs budget")),
+    Rule("cg-prompt-injection", "Prompt-injection attempt", "sev2",
+         "{{ printf \"%.0f\" $values.A.Value }} prompt-injection attempts in scanned code in 15 min (reported, not obeyed)",
+         "prompt-injection-attempt",
+         {"A": ("prometheus", 'sum(increase(cg_security_events{kind="prompt_injection"}[15m])) or vector(0)', 900)},
+         "$A > 0", "0s", ("cg-errors", "Prompt-injection attempts"), {"security": "true"}),
     Rule("cg-critical-error-code", "Critical error code", "sev2",
          "{{ $labels.code }} in {{ $labels.component }}: {{ printf \"%.0f\" $values.A.Value }} in 10 min",
          "critical-error-code",

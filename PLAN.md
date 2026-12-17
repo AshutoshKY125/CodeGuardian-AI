@@ -135,7 +135,7 @@ The whole monitoring stack runs in `docker-compose.monitoring.yml` next to the a
 3. ✅ Phase 15: error taxonomy, retries, `/ready`, blackbox (done 16 Dec).
 4. ✅ Phase 16: five dashboards (done 16 Dec).
 5. ✅ Phase 17: alerts, SLOs, runbook, drill (done 16 Dec).
-6. Phase 18: hardening and evaluation re-run.
+6. ✅ Phase 18: hardening and evaluation re-run (done 17 Dec).
 7. Phase 19: presentation and demo update.
 8. Phase 12: final deploy (demo day).
 

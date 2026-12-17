@@ -80,6 +80,7 @@ class Settings(BaseSettings):
     # Safety and cost limits
     max_files: int = 200
     max_tokens_per_file: int = 6000
+    max_tokens_per_scan: int = 150_000  # Phase 18: all agents' LLM tokens for one scan; 0 = unlimited
     scan_timeout_seconds: int = 600
     max_report_rebuilds: int = 2
 

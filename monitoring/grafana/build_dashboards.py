@@ -296,6 +296,7 @@ PRICES = [
     v_text("price_in", "USD per 1M prompt tokens", "2"),  # gpt-4.1 list price; edit for your contract
     v_text("price_out", "USD per 1M completion tokens", "8"),
     v_text("daily_budget", "Daily LLM budget (USD)", "5"),
+    v_text("scan_token_budget", "Per-scan token budget", "150000"),  # = MAX_TOKENS_PER_SCAN (Phase 18)
 ]
 
 
@@ -451,6 +452,15 @@ def llm_usage() -> dict:
         unit="ms", desc="p95 retrieval latency (left axis) and share of retrievals with no knowledge-base hits (right axis)."), 8, 8)  # fmt: skip
     g.panels[-1]["fieldConfig"]["overrides"].append({"matcher": {"id": "byName", "options": "empty-result rate"}, "properties": [
         {"id": "unit", "value": "percentunit"}, {"id": "custom.axisPlacement", "value": "right"}, {"id": "max", "value": 1}]})  # fmt: skip
+    g.row("Per-scan token budget (Phase 18: MAX_TOKENS_PER_SCAN, all agents together)")
+    g.add(timeseries("Tokens per scan vs budget", [
+        prom("histogram_quantile(0.95, sum by (le) (rate(cg_scan_tokens_bucket[$__rate_interval])))", "p95 tokens per scan"),
+        prom("max(cg_scan_tokens_sum / cg_scan_tokens_count)", "average (since start)", ref="B"),
+        prom("$scan_token_budget", "budget", ref="C")],
+        unit="short", desc="Tokens one scan spent across scanner, validator, report and report validator. A scan that "
+        "reaches the budget is stopped and fails closed with BUDGET_EXCEEDED."), 16, 7)  # fmt: skip
+    g.add(stat("Scans stopped by the token budget", 'sum(increase(cg_errors_total{code="BUDGET_EXCEEDED", component="orchestrator"}[$__range]))',
+               th=T_COUNT_WARN, desc="Runs that failed closed with BUDGET_EXCEEDED in the selected range."), 8, 7)  # fmt: skip
     return dashboard("cg-llm", "CodeGuardian · 3 LLM Usage and Cost",
                      "Tech lead and finance: tokens, estimated cost, budget, model latency and rate limits.", g,
                      [v_service("label_values(cg_llm_tokens, service_name)")] + PRICES)  # fmt: skip
@@ -544,6 +554,12 @@ def errors_logs() -> dict:
                      bars=True, stack=True, colours=()), 8, 8)  # fmt: skip
     g.add(timeseries("ERROR log lines by service", [loki('sum by (service) (count_over_time({service=~"$service", level=~"ERROR|CRITICAL"}[$__interval]))', "{{service}}")],
                      ds=LOKI, bars=True, stack=True), 16, 8)  # fmt: skip
+    g.row("Security")
+    g.add(stat("Prompt-injection attempts", 'sum(increase(cg_security_events{kind="prompt_injection"}[$__range]))',
+               th=T_COUNT_WARN, desc="Text in scanned code that addresses an AI reviewer. Reported, never obeyed."), 6, 8)  # fmt: skip
+    g.add(logs("Security events (file, line, pattern; open a line for its scan and trace)",
+               '{service="scanner-agent"} | json | event="security.prompt_injection" | line_format "{{.pattern}} at {{.file_path}}:{{.line}} scan={{.scan_id}}"'),
+          18, 8)  # fmt: skip
     g.row("Logs")
     g.add(logs("Recent ERROR logs", '{service=~"$service", level=~"ERROR|CRITICAL"}'), 24, 9)
     g.add(logs("Log search by scan id (type a scan id in the Scan id box)",

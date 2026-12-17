@@ -67,6 +67,8 @@ rag_empty = _c("cg.rag.empty", description="Retrievals that returned nothing")
 webhook_events = _c("cg.webhook.events", description="accepted|bad_signature|ignored|duplicate")
 feedback_total = _c("cg.feedback.total", description="Developer feedback by type")
 errors_total = _c("cg.errors.total", description="Classified errors by code and component (spec 7.9)")
+scan_tokens = _h("cg.scan.tokens", description="LLM tokens spent by one scan, all agents (Phase 18 budget)")
+security_events = _c("cg.security.events", description="Security events by kind (prompt_injection)")
 
 
 def service_name() -> str:
@@ -129,6 +131,8 @@ def _prime_counters(service: str) -> None:
             report_validation.add(0, {"result": result})
         for kind in ("false_positive", "accepted_risk", "fixed"):
             feedback_total.add(0, {"type": kind})
+    if service in ("scanner-agent", "validator-agent", "report-agent", "report-validator-agent"):
+        security_events.add(0, {"kind": "prompt_injection"})  # Phase 18: first attempt must alert
     if service == "validator-agent":
         for reason in ("not_real", "no_evidence", "mitigated"):
             validator_rejected.add(0, {"reason": reason})

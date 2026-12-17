@@ -107,6 +107,24 @@
             "value": "5"
           }
         ]
+      },
+      {
+        "type": "textbox",
+        "name": "scan_token_budget",
+        "label": "Per-scan token budget",
+        "query": "150000",
+        "hide": 0,
+        "current": {
+          "text": "150000",
+          "value": "150000"
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "150000",
+            "value": "150000"
+          }
+        ]
       }
     ]
   },
@@ -1284,6 +1302,186 @@
         "h": 8
       },
       "id": 17
+    },
+    {
+      "type": "row",
+      "title": "Per-scan token budget (Phase 18: MAX_TOKENS_PER_SCAN, all agents together)",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 35,
+        "w": 24,
+        "h": 1
+      },
+      "id": 18
+    },
+    {
+      "type": "timeseries",
+      "title": "Tokens per scan vs budget",
+      "description": "Tokens one scan spent across scanner, validator, report and report validator. A scan that reaches the budget is stopped and fails closed with BUDGET_EXCEEDED.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(cg_scan_tokens_bucket[$__rate_interval])))",
+          "legendFormat": "p95 tokens per scan",
+          "format": "time_series",
+          "range": true,
+          "instant": false
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "B",
+          "expr": "max(cg_scan_tokens_sum / cg_scan_tokens_count)",
+          "legendFormat": "average (since start)",
+          "format": "time_series",
+          "range": true,
+          "instant": false
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "C",
+          "expr": "$scan_token_budget",
+          "legendFormat": "budget",
+          "format": "time_series",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "blue"
+              }
+            ]
+          },
+          "noValue": "0",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 12,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 36,
+        "w": 16,
+        "h": 7
+      },
+      "id": 19
+    },
+    {
+      "type": "stat",
+      "title": "Scans stopped by the token budget",
+      "description": "Runs that failed closed with BUDGET_EXCEEDED in the selected range.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "sum(increase(cg_errors_total{code=\"BUDGET_EXCEEDED\", component=\"orchestrator\"}[$__range]))",
+          "legendFormat": "__auto",
+          "format": "time_series",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 1,
+                "color": "#FF9830"
+              }
+            ]
+          },
+          "noValue": "0",
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "wideLayout": true
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 36,
+        "w": 8,
+        "h": 7
+      },
+      "id": 20
     }
   ]
 }

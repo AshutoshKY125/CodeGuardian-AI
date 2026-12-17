@@ -142,6 +142,14 @@ class SkillExecutor(AgentExecutor):
         updater = TaskUpdater(event_queue=event_queue, task_id=task_id, context_id=context_id)
         meta = _metadata(context)
         token = scan_id_var.set(str(meta.get("scan_id") or "") or None)
+        # Phase 18: the orchestrator sends the scan's remaining token budget; LLM calls are checked against it
+        from common.budget import TokenBudget, budget_var
+
+        limit = meta.get("token_budget")
+        budget = TokenBudget(int(limit)) if limit not in (None, "") else None
+        if budget is not None and budget.limit is None:  # 0 left: nothing may be spent
+            budget.limit, budget.used = 1, 1
+        budget_token = budget_var.set(budget)
         try:
             skill = self.skills.get(str(meta.get("skill")))
             if skill is None:
@@ -178,7 +186,10 @@ class SkillExecutor(AgentExecutor):
                 await updater.reject(updater.new_agent_message([Part(text=str(exc)[:300])]))
                 return
             await updater.add_artifact(
-                parts=[Part(text=result.model_dump_json(), media_type=JSON)], name="result", last_chunk=True
+                parts=[Part(text=result.model_dump_json(), media_type=JSON)],
+                name="result",
+                last_chunk=True,
+                metadata={"tokens_used": budget.used if budget is not None else 0},
             )
             await updater.complete()
         except Exception as exc:
@@ -190,6 +201,7 @@ class SkillExecutor(AgentExecutor):
                 updater.new_agent_message([Part(text=f"internal error [{code}]; see agent logs")])
             )
         finally:
+            budget_var.reset(budget_token)
             scan_id_var.reset(token)
 
     async def cancel(self, context: RequestContext, event_queue: EventQueue) -> None:

@@ -133,6 +133,10 @@ async def _run(scan_id: str, state: dict | Command, nested: bool = False) -> Non
     # Set scan_id for the whole run: LangGraph runs each node in a copy of this context, so every
     # node (including the unguarded `fail` and `human_review`) logs with it.
     token = scan_id_var.set(scan_id)
+    # Phase 18: one token budget per run, shared by every node (same context mechanism as scan_id)
+    from common.budget import TokenBudget, budget_var
+
+    budget_token = budget_var.set(TokenBudget(None if resume else get_settings().max_tokens_per_scan))
     try:
         with (span if nested else root_span)(
             "scan.override" if resume else "scan.run", scan_id=scan_id, **attrs
@@ -142,6 +146,7 @@ async def _run(scan_id: str, state: dict | Command, nested: bool = False) -> Non
             except Exception:  # the graph already fails closed; this is a last-resort log
                 log.exception("graph run %s crashed", scan_id)
     finally:
+        budget_var.reset(budget_token)
         scan_id_var.reset(token)
 
 

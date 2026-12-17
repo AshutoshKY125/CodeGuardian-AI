@@ -33,13 +33,18 @@ class LLMTelemetry(BaseCallbackHandler):
     """One span + metrics per model call. run_inline keeps the caller's trace context (async)."""
 
     run_inline = True
+    raise_error = True  # Phase 18: the token-budget check below must be able to stop the call
 
     def __init__(self, deployment: str) -> None:
         self.deployment = deployment
         self._open: dict[UUID, tuple[Any, float]] = {}
 
     def on_chat_model_start(self, serialized: dict, messages: list, *, run_id: UUID, **kw: Any) -> None:
+        from common.budget import current
         from common.telemetry import service_name, set_attrs, tracer
+
+        if (budget := current()) is not None:
+            budget.check()  # per-scan token budget spent -> CGError(BUDGET_EXCEEDED), no model call
 
         sp = tracer.start_span("llm.call")
         set_attrs(sp, deployment=self.deployment, agent=service_name())
@@ -50,6 +55,10 @@ class LLMTelemetry(BaseCallbackHandler):
 
         sp, t0 = self._open.pop(run_id, (None, time.perf_counter()))
         usage = _usage(response)
+        from common.budget import current
+
+        if (budget := current()) is not None:
+            budget.charge(usage[0] + usage[1])
         labels = {"deployment": self.deployment, "agent": service_name()}
         llm_latency_ms.record((time.perf_counter() - t0) * 1000, labels)
         llm_tokens.add(usage[0], labels | {"kind": "prompt"})

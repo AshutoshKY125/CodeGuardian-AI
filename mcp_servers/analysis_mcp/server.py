@@ -104,6 +104,18 @@ def run_linter(repo: str) -> dict:
     return _safe(go, repo)
 
 
+@mcp.tool()
+def run_injection_scan(repo: str) -> dict:
+    """Phase 18: find prompt-injection attempts aimed at AI reviewers. Returns {events: [{file_path, line,
+    pattern}], findings: [], tool_ok}; never the matched text."""
+    from mcp_servers.analysis_mcp.injection import scan_tree
+
+    try:
+        return {"findings": [], "events": scan_tree(safe_path(repo)), "tool_ok": True, "stderr": ""}
+    except Exception as exc:
+        return {"findings": [], "events": [], "tool_ok": False, "stderr": f"{type(exc).__name__}: {exc}"}
+
+
 _readiness = Readiness({"analysers": check_tools("semgrep", "bandit", "pip-audit", "gitleaks", "ruff")})
 
 

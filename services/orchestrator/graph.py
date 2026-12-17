@@ -336,7 +336,8 @@ def _save_run(s: dict, status: str, blobs: dict, *, fail_closed: bool = False, o
               final: bool = True) -> None:  # fmt: skip
     """Persist the run and record its metrics. `final=False`: a human_review resume that changed
     nothing (the scan metrics were already recorded when the run reached publish)."""
-    from common.telemetry import pr_time_to_decision_ms, record_decision, record_scan
+    from common.budget import current as current_budget
+    from common.telemetry import pr_time_to_decision_ms, record_decision, record_scan, scan_tokens
 
     mode = s.get("mode", "full")
     started = s.get("deadline", time.time()) - get_settings().scan_timeout_seconds
@@ -350,10 +351,14 @@ def _save_run(s: dict, status: str, blobs: dict, *, fail_closed: bool = False, o
         error_code = next((str(c) for v in tool_errors.values() if (c := code_in_text(v))), "TOOL_ERROR")
         failed_step = "scan"
     metric_status = "incomplete" if status not in ("failed", "timeout") and not complete else status
+    budget = current_budget()
+    tokens_used = budget.used if budget is not None else None  # all agents' LLM tokens for this run
     if override:
         record_decision(None, override=True)
     elif final:
         record_scan(mode=mode, status=metric_status, duration_s=elapsed, findings=s.get("validated_findings"))
+        if tokens_used is not None:
+            scan_tokens.record(tokens_used, {"mode": mode})
         if mode == "pr":
             # The gate also fails closed by policy when the scan is incomplete (scan_ok=False); count that
             # as fail_closed too, not as a findings-based block (found in the Phase 17 drill).
@@ -374,7 +379,7 @@ def _save_run(s: dict, status: str, blobs: dict, *, fail_closed: bool = False, o
                   override=override, pr_number=s.get("pr_number"), duration_ms=round(elapsed * 1000),
                   findings_count=len(s.get("validated_findings", [])),
                   error_count=len(s.get("errors") or []), error_code=error_code,
-                  failed_step=failed_step, build_count=s.get("build_count", 0),
+                  failed_step=failed_step, build_count=s.get("build_count", 0), tokens_used=tokens_used,
                   new_findings=changes.get("new"), fixed_findings=changes.get("fixed"),
                   override_user=ovr.get("user"), override_reason=(ovr.get("reason") or "")[:200] or None,
                   )  # fmt: skip
@@ -388,7 +393,7 @@ def _save_run(s: dict, status: str, blobs: dict, *, fail_closed: bool = False, o
         "error_code": error_code, "failed_step": failed_step, "duration_ms": round(elapsed * 1000),
         "pr_number": s.get("pr_number"), "head_sha": s.get("head_sha"),
         "decision": s.get("decision"), "override": s.get("override"), "errors": s.get("errors", []),
-        "report_blobs": blobs, "build_count": s.get("build_count", 0),
+        "report_blobs": blobs, "build_count": s.get("build_count", 0), "tokens_used": tokens_used,
         "counts": (s.get("report_draft") or {}).get("summary_counts"),
     }  # fmt: skip
     try:

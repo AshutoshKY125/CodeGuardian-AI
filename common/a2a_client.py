@@ -15,8 +15,10 @@ from typing import TypeVar
 import httpx
 from a2a.client import A2ACardResolver, A2AClientError, ClientConfig, create_client
 from a2a.types import Message, Part, Role, SendMessageRequest, Task, TaskState
+from google.protobuf.json_format import MessageToDict
 from pydantic import BaseModel, ValidationError
 
+from common.budget import current as current_budget
 from common.config import get_settings
 from common.errors import ErrorCode, code_in_text, is_retryable
 from common.logging import get_logger
@@ -87,6 +89,10 @@ class A2AAgentClient:
             if budget <= 1:
                 raise AgentCallError(self.name, skill, "global scan deadline reached", retryable=False,
                                      code=ErrorCode.SCAN_TIMEOUT)  # fmt: skip
+            tokens = current_budget()
+            if tokens is not None and tokens.exhausted:  # Phase 18: per-scan token budget spent
+                why = f"token budget of {tokens.limit} spent"
+                raise AgentCallError(self.name, skill, why, retryable=False, code=ErrorCode.BUDGET_EXCEEDED)
             started = time.monotonic()
             try:
                 async with asyncio.timeout(budget):
@@ -126,7 +132,8 @@ class A2AAgentClient:
             message_id=str(uuid.uuid4()),
             context_id=scan_id,
             parts=[Part(text=payload.model_dump_json(), media_type=JSON)],
-            metadata={"skill": skill, "scan_id": scan_id},
+            metadata={"skill": skill, "scan_id": scan_id}
+            | ({"token_budget": b.remaining} if (b := current_budget()) is not None and b.limit else {}),
         )
         task: Task | None = None
         async for event in client.send_message(SendMessageRequest(message=message)):
@@ -146,6 +153,8 @@ class A2AAgentClient:
             raise AgentCallError(self.name, skill, f"task ended in {TaskState.Name(state)}",
                                  retryable=is_retryable(code), code=code)  # fmt: skip
         for artifact in task.artifacts:
+            if (b := current_budget()) is not None and artifact.HasField("metadata"):
+                b.charge(int(MessageToDict(artifact.metadata).get("tokens_used") or 0))
             for part in artifact.parts:
                 if part.HasField("text") and part.media_type == JSON:
                     try:

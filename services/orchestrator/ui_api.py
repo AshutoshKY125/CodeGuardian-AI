@@ -87,6 +87,7 @@ def list_runs(repo: str, user: str = Depends(current_user_dep())) -> list[dict]:
         "failed_step",
         "duration_ms",
         "complete",
+        "tokens_used",
     )
     return [{k: r.get(k) for k in keep} for r in get_store().list_runs(repo)]
 

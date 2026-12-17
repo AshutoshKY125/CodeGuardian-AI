@@ -68,9 +68,24 @@ class ScanResult(BaseModel):
     tool_errors: dict[str, str] = {}
     complete: bool = True  # False => orchestrator must fail closed in PR mode
     prompt_version: str = prompts.PROMPT_VERSION
+    # Phase 18: text addressed to AI reviewers found in the scanned code (file, line, pattern id only)
+    injection_attempts: list[dict] = []
 
 
 # ---------------------------------------------------------------------------------------------------
+def _report_injections(events: list[dict]) -> None:
+    """Each prompt-injection attempt is a security event: log line + metric (alert) + span attribute.
+    It is reported, never obeyed: the prompts treat code as data and the gate decision is code."""
+    from common.telemetry import security_events, set_attrs
+
+    for e in events:
+        security_events.add(1, {"kind": "prompt_injection"})
+        log_event(log, "security.prompt_injection", logging.WARNING, category="security",
+                  file_path=e.get("file_path"), line=e.get("line"), pattern=e.get("pattern"))  # fmt: skip
+    if events:
+        set_attrs(security_events=len(events))
+
+
 def risk_score(path: str, static_hits: int) -> int:
     p = path.lower()
     return sum(w for rx, w in RISK_PATTERNS.items() if re.search(rx, p)) + 2 * static_hits
@@ -170,11 +185,13 @@ async def scan_repository(repo: str, files: list[str] | None = None, use_llm: bo
     inventory = inventory[: s.max_files]
     wanted = set(inventory)
 
-    tools = ["run_bandit", "run_semgrep", "run_secret_scan", "run_linter", "run_dependency_audit"]
+    tools = ["run_bandit", "run_semgrep", "run_secret_scan", "run_linter", "run_dependency_audit",
+             "run_injection_scan"]  # fmt: skip
     runs = await asyncio.gather(
         *(call_tool(s.analysis_mcp_url, t, {"repo": repo}) for t in tools), return_exceptions=True
     )
     static: list[Finding] = []
+    injections: list[dict] = []
     errors: dict[str, str] = {}
     for tool, res in zip(tools, runs, strict=True):
         if isinstance(res, Exception):  # tool unavailable after retries: scan is incomplete (PR -> BLOCK)
@@ -185,10 +202,13 @@ async def scan_repository(repo: str, files: list[str] | None = None, use_llm: bo
         if not res.get("tool_ok", False) and tool != "run_dependency_audit":
             errors[tool] = res.get("stderr", "tool failed")[:300]
         static += [Finding.model_validate(f) for f in res.get("findings", [])]
+        injections += res.get("events", [])
     if files is not None:  # PR mode: only report on the files in scope
         # only findings in files the PR touches; dependency findings point at the requirements
         # file, so they are kept exactly when the PR changes that file
         static = [f for f in static if f.file_path in wanted]
+        injections = [e for e in injections if e.get("file_path") in wanted]
+    _report_injections(injections)
 
     by_file: dict[str, list[Finding]] = {}
     for f in static:
@@ -227,6 +247,7 @@ async def scan_repository(repo: str, files: list[str] | None = None, use_llm: bo
         llm_rejected=rejected,
         tool_errors=errors,
         complete=not errors and not skipped,
+        injection_attempts=injections,
     )
 
 

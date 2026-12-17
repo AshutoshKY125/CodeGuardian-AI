@@ -841,6 +841,74 @@
           "isPaused": false
         },
         {
+          "uid": "cg-prompt-injection",
+          "title": "Prompt-injection attempt",
+          "condition": "FIRE",
+          "data": [
+            {
+              "refId": "A_raw",
+              "relativeTimeRange": {
+                "from": 900,
+                "to": 0
+              },
+              "datasourceUid": "prometheus",
+              "model": {
+                "refId": "A_raw",
+                "expr": "sum(increase(cg_security_events{kind=\"prompt_injection\"}[15m])) or vector(0)",
+                "intervalMs": 1000,
+                "maxDataPoints": 43200,
+                "instant": true,
+                "range": false
+              }
+            },
+            {
+              "refId": "A",
+              "datasourceUid": "__expr__",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "model": {
+                "refId": "A",
+                "type": "reduce",
+                "expression": "A_raw",
+                "reducer": "last",
+                "settings": {
+                  "mode": "dropNN"
+                }
+              }
+            },
+            {
+              "refId": "FIRE",
+              "datasourceUid": "__expr__",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "model": {
+                "refId": "FIRE",
+                "type": "math",
+                "expression": "$A > 0"
+              }
+            }
+          ],
+          "for": "0s",
+          "noDataState": "OK",
+          "execErrState": "Error",
+          "labels": {
+            "severity": "sev2",
+            "team": "codeguardian",
+            "security": "true"
+          },
+          "annotations": {
+            "summary": "{{ printf \"%.0f\" $values.A.Value }} prompt-injection attempts in scanned code in 15 min (reported, not obeyed)",
+            "runbook_url": "monitoring/runbook.md#prompt-injection-attempt",
+            "__dashboardUid__": "cg-errors",
+            "__panelId__": "18"
+          },
+          "isPaused": false
+        },
+        {
           "uid": "cg-critical-error-code",
           "title": "Critical error code",
           "condition": "FIRE",

@@ -107,6 +107,24 @@
             "value": "5"
           }
         ]
+      },
+      {
+        "type": "textbox",
+        "name": "scan_token_budget",
+        "label": "Per-scan token budget",
+        "query": "150000",
+        "hide": 2,
+        "current": {
+          "text": "150000",
+          "value": "150000"
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "150000",
+            "value": "150000"
+          }
+        ]
       }
     ]
   },

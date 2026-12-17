@@ -115,6 +115,7 @@ Every guide has the same shape: *why it exists → Level 1 foundations → Level
 - [ ] [Phase 15 · Error tracking, retries and health probes](v11_monitoring/phase15_skill1_error_tracking.md)
 - [ ] [Phase 16 · Grafana dashboards as code](v11_monitoring/phase16_skill1_grafana_dashboards.md)
 - [ ] [Phase 17 · Alerts, SLOs and incident response](v11_monitoring/phase17_skill1_alerts_slos_incidents.md)
+- [ ] [Phase 18 · Hardening: token budgets, prompt-injection events, telemetry audit, evaluation](v11_monitoring/phase18_skill1_hardening_cost_evaluation.md)
 
 ### Phase 13: Observability, evaluation, security
 - [ ] [Skill 1 · Observability with OpenTelemetry](phase13_observability_eval_security/phase13_skill1_observability_opentelemetry.md)

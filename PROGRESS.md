@@ -109,6 +109,29 @@ Verified after bootstrap:
 
 The wipe loses Cosmos memory (all findings show as *new* the next day) and Blob reports.
 
+## v1.1 Phase 18: hardening, cost controls and evaluation (17 Dec 2026), done
+
+**Evaluation sheet:** `evaluation/EVALUATION.md`. Success criteria 1, 2, 3, 5, 6 and 7 are met; 4 (ACR and Container Apps deploy) is for demo day.
+- **Re-run:** P 0.846 · R 0.917 · vulnerability recall 1.0 · F1 0.880. All 12 seeded issues were found; the remaining errors are 1 bug mislabelled as a smell and 1 duplicate smell.
+
+**Per-scan token budget:** `MAX_TOKENS_PER_SCAN`, default 150,000 (`common/budget.py`).
+- **How it works:** the orchestrator sends the remaining tokens in the A2A metadata; agents refuse LLM calls once it is spent and report `tokens_used` back.
+- **Normal scan:** 23,405 tokens.
+- **Budget set to 3,000:** the run failed closed with `BUDGET_EXCEEDED` at `validate_findings`; the alerts fired.
+- **Visibility:** `cg_scan_tokens`, `tokens_used` on run records and logs, and the LLM dashboard's *Per-scan token budget* row.
+
+**Prompt injection:** the detector `mcp_servers/analysis_mcp/injection.py` (tool `run_injection_scan`) emits `security.prompt_injection` events (file, line, pattern only) and `cg_security_events`, plus a 13th alert rule, a runbook entry and an Errors-dashboard *Security* row.
+- The seeded `app/service.py:1` comment was detected and alerted 1 minute after the scan.
+- A PR that includes that file was still BLOCKED on its findings.
+
+**Telemetry hygiene:** live audit `monitoring/hygiene_audit.py`, run over 16,275 log lines, 9,392 spans and 30 metric labels: PASS. Tests prove it catches each kind of leak.
+
+**Security review:** non-root images, internal ingress except the orchestrator, loopback-only ports, a least-privilege GitHub App, Key Vault on Azure. `pip-audit` of 105 pinned packages: 0 known vulnerabilities.
+
+**Incidents:**
+- Docker Desktop was terminated externally twice overnight (exit `0x40010004`).
+- The nightly clean-up deleted AIS, Cosmos and Storage again. The bootstrap recreated them, and the Phase 17 "Container instability" alert caught the outage (readiness 0 on 5 services).
+
 ## v1.1 Phase 17: alerts, SLOs and incident response (16–17 Dec 2026), done
 
 **Alerts as code:** `monitoring/grafana/build_alerts.py` generates Grafana-managed alerting (`provisioning/alerting/codeguardian.yaml`):

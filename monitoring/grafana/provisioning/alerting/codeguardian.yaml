@@ -841,6 +841,140 @@
           "isPaused": false
         },
         {
+          "uid": "cg-host-disk",
+          "title": "Host disk almost full",
+          "condition": "FIRE",
+          "data": [
+            {
+              "refId": "A_raw",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "datasourceUid": "prometheus",
+              "model": {
+                "refId": "A_raw",
+                "expr": "min by (mountpoint) (node_filesystem_avail_bytes{job=\"node\", fstype=~\"ext4|xfs\", mountpoint=~\"/|/var/lib\"} / node_filesystem_size_bytes{job=\"node\", fstype=~\"ext4|xfs\", mountpoint=~\"/|/var/lib\"})",
+                "intervalMs": 1000,
+                "maxDataPoints": 43200,
+                "instant": true,
+                "range": false
+              }
+            },
+            {
+              "refId": "A",
+              "datasourceUid": "__expr__",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "model": {
+                "refId": "A",
+                "type": "reduce",
+                "expression": "A_raw",
+                "reducer": "last",
+                "settings": {
+                  "mode": "dropNN"
+                }
+              }
+            },
+            {
+              "refId": "FIRE",
+              "datasourceUid": "__expr__",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "model": {
+                "refId": "FIRE",
+                "type": "math",
+                "expression": "$A < 0.15"
+              }
+            }
+          ],
+          "for": "5m",
+          "noDataState": "OK",
+          "execErrState": "Error",
+          "labels": {
+            "severity": "sev2",
+            "team": "codeguardian"
+          },
+          "annotations": {
+            "summary": "{{ $labels.mountpoint }} has {{ humanizePercentage $values.A.Value }} free (threshold 15 %); Docker images, logs and traces live here",
+            "runbook_url": "monitoring/runbook.md#host-disk-almost-full",
+            "__dashboardUid__": "node-exporter-full",
+            "__panelId__": "154"
+          },
+          "isPaused": false
+        },
+        {
+          "uid": "cg-host-memory",
+          "title": "Host memory pressure",
+          "condition": "FIRE",
+          "data": [
+            {
+              "refId": "A_raw",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "datasourceUid": "prometheus",
+              "model": {
+                "refId": "A_raw",
+                "expr": "min(node_memory_MemAvailable_bytes{job=\"node\"} / node_memory_MemTotal_bytes{job=\"node\"})",
+                "intervalMs": 1000,
+                "maxDataPoints": 43200,
+                "instant": true,
+                "range": false
+              }
+            },
+            {
+              "refId": "A",
+              "datasourceUid": "__expr__",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "model": {
+                "refId": "A",
+                "type": "reduce",
+                "expression": "A_raw",
+                "reducer": "last",
+                "settings": {
+                  "mode": "dropNN"
+                }
+              }
+            },
+            {
+              "refId": "FIRE",
+              "datasourceUid": "__expr__",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "model": {
+                "refId": "FIRE",
+                "type": "math",
+                "expression": "$A < 0.10"
+              }
+            }
+          ],
+          "for": "10m",
+          "noDataState": "OK",
+          "execErrState": "Error",
+          "labels": {
+            "severity": "sev3",
+            "team": "codeguardian"
+          },
+          "annotations": {
+            "summary": "Only {{ humanizePercentage $values.A.Value }} of host memory available for 10 min (threshold 10 %)",
+            "runbook_url": "monitoring/runbook.md#host-memory-pressure",
+            "__dashboardUid__": "node-exporter-full",
+            "__panelId__": "16"
+          },
+          "isPaused": false
+        },
+        {
           "uid": "cg-prompt-injection",
           "title": "Prompt-injection attempt",
           "condition": "FIRE",

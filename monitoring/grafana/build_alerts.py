@@ -5,7 +5,7 @@ Writes monitoring/grafana/provisioning/alerting/codeguardian.yaml (JSON is valid
   - one contact point, the local `alert-sink` webhook (monitoring/alert_sink/sink.py);
   - the notification policy (group by alert, 10 s group wait so drills are detected quickly);
   - the alert rules: the 11 of spec 7.7, "Critical error code" for the codes spec 7.9 marks "alert: yes", and
-    "Prompt-injection attempt" (Phase 18 security event).
+    "Prompt-injection attempt" (Phase 18 security event), and host disk/memory (node-exporter).
 
 Each rule has a severity label (sev1..sev3), a summary, a runbook link (monitoring/runbook.md) and a link to
 the dashboard panel that explains it. Provisioned rules cannot be edited in the Grafana UI: change this file.
@@ -119,6 +119,18 @@ RULES = [
                 f'(sum(increase(cg_llm_tokens{{kind="prompt"}}[30d])) * {PRICE_IN} + sum(increase(cg_llm_tokens{{kind="completion"}}[30d])) * {PRICE_OUT})'
                 f" / 1e6 / {MONTHLY_LLM_BUDGET_USD}", 300)},
          "$A >= 0.8", "0s", ("cg-llm", "Estimated cost per hour vs budget")),
+    # Host health (node-exporter, dashboard 1860). Docker's data is on / (VM) or /var/lib (Docker Desktop).
+    Rule("cg-host-disk", "Host disk almost full", "sev2",
+         "{{ $labels.mountpoint }} has {{ humanizePercentage $values.A.Value }} free (threshold 15 %); Docker images, logs and traces live here",
+         "host-disk-almost-full",
+         {"A": ("prometheus", 'min by (mountpoint) (node_filesystem_avail_bytes{job="node", fstype=~"ext4|xfs", mountpoint=~"/|/var/lib"}'
+                              ' / node_filesystem_size_bytes{job="node", fstype=~"ext4|xfs", mountpoint=~"/|/var/lib"})', 600)},
+         "$A < 0.15", "5m", ("node-exporter-full", "Root FS Used")),
+    Rule("cg-host-memory", "Host memory pressure", "sev3",
+         "Only {{ humanizePercentage $values.A.Value }} of host memory available for 10 min (threshold 10 %)",
+         "host-memory-pressure",
+         {"A": ("prometheus", 'min(node_memory_MemAvailable_bytes{job="node"} / node_memory_MemTotal_bytes{job="node"})', 600)},
+         "$A < 0.10", "10m", ("node-exporter-full", "RAM Used")),
     Rule("cg-prompt-injection", "Prompt-injection attempt", "sev2",
          "{{ printf \"%.0f\" $values.A.Value }} prompt-injection attempts in scanned code in 15 min (reported, not obeyed)",
          "prompt-injection-attempt",
@@ -141,8 +153,13 @@ def panel_id(uid: str, title: str) -> int:
     )
     bd = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(bd)
-    d = json.loads(bd.build()[f"{uid}.json"])
-    return next(p["id"] for p in d["panels"] if p["title"] == title)
+    built = bd.build()
+    if f"{uid}.json" in built:
+        d = json.loads(built[f"{uid}.json"])
+    else:  # provisioned upstream dashboard (e.g. node-exporter-full = grafana.com 1860)
+        d = json.loads((Path(__file__).parent / "dashboards" / f"{uid}.json").read_text(encoding="utf-8"))
+    panels = d["panels"] + [c for p in d["panels"] for c in p.get("panels", [])]  # rows may nest panels
+    return next(p["id"] for p in panels if p["title"] == title)
 
 
 def _rule(r: Rule) -> dict:

@@ -498,10 +498,10 @@ def _():
     return f"{len(names)} metric families present; cg_scans_total = {scans:.0f} since the last restart"
 
 
-@check("Observability", "Six Grafana dashboards provisioned; all panel queries run")
+@check("Observability", "Seven Grafana dashboards provisioned (6 own + host 1860); all panel queries run")
 def _():
     code, ds = grafana("/api/search?tag=codeguardian")
-    assert code == 200 and len(ds) == 6, (code, len(ds) if isinstance(ds, list) else ds)
+    assert code == 200 and len(ds) == 7, (code, len(ds) if isinstance(ds, list) else ds)
     out = subprocess.run([sys.executable, "monitoring/grafana/check_dashboards.py", "--range", "3h"], cwd=ROOT,
                          capture_output=True, text=True, timeout=600)  # fmt: skip
     last = out.stdout.strip().splitlines()[-1]
@@ -509,14 +509,14 @@ def _():
     return f"{len(ds)} dashboards; {last}"
 
 
-@check("Observability", "13 alert rules healthy; contact point receiving")
+@check("Observability", "15 alert rules healthy; contact point receiving")
 def _():
     code, d = grafana("/api/prometheus/grafana/api/v1/rules")
     rules = [r for g in d["data"]["groups"] for r in g["rules"]]
     unhealthy = [r["name"] for r in rules if r["health"] != "ok"]
     _, sink = jget("http://127.0.0.1:9096/alerts")
     firing = sorted({r["name"] for r in rules if r["state"] == "firing"})
-    assert len(rules) == 13 and not unhealthy, (len(rules), unhealthy)
+    assert len(rules) == 15 and not unhealthy, (len(rules), unhealthy)
     return f"{len(rules)} rules, all healthy; firing now: {firing or 'none'}; {len(sink)} deliveries held by alert-sink"
 
 
@@ -528,6 +528,26 @@ def _():
     }
     assert len(sli) == 4, sli
     return "; ".join(f"{k} {v:.2%}" for k, v in sli.items())
+
+
+@check("Observability", "Host metrics (node-exporter): disk and memory headroom")
+def _():
+    disk = prom(
+        'min by (mountpoint) (node_filesystem_avail_bytes{job="node", fstype=~"ext4|xfs", mountpoint=~"/|/var/lib"} / node_filesystem_size_bytes{job="node", fstype=~"ext4|xfs", mountpoint=~"/|/var/lib"})'
+    )
+    mem = prom('min(node_memory_MemAvailable_bytes{job="node"} / node_memory_MemTotal_bytes{job="node"})')
+    assert disk and mem, "no node-exporter data"
+    d = ", ".join(f"{x['metric']['mountpoint']} {float(x['value'][1]):.0%} free" for x in disk)
+    return f"disk: {d}; memory {float(mem[0]['value'][1]):.0%} available (alerts at 15 % / 10 %)"
+
+
+@check("Observability", "Slack notifications from alert-sink")
+def _():
+    _, st = jget("http://127.0.0.1:9096/status")
+    if st.get("slack") != "on":
+        return "SKIP", "SLACK_WEBHOOK_URL not set (alerts still reach the webhook contact point)"
+    assert st["failed"] == 0 or st["sent"] > 0, f"{st['failed']} Slack deliveries failed"
+    return f"Slack on; {st['sent']} messages delivered, {st['failed']} failed since alert-sink started"
 
 
 @check("Observability", "Blackbox probes (liveness and readiness, 18 targets)")

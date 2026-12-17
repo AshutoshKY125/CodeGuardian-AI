@@ -17,6 +17,8 @@ scrape_configs:
     static_configs: [{ targets: ["localhost:9090"] }]
   - job_name: tempo
     static_configs: [{ targets: ["tempo:3200"] }]
+  - job_name: node                       # host metrics from node-exporter (dashboard 1860)
+    static_configs: [{ targets: ["node-exporter:9100"], labels: { host: codeguardian } }]
   - job_name: availability               # probe_success{service=...}: 1 up, 0 down
     metrics_path: /probe
     scrape_interval: 10s

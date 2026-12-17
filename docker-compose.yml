@@ -138,6 +138,16 @@ services:
     restart: unless-stopped
     networks: [codeguardian]
 
+  node-exporter:                              # host CPU, memory, disk, network (dashboard 1860, host alerts)
+    image: prom/node-exporter:v1.8.2
+    command:
+      - --path.rootfs=/host
+      - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run|var/lib/docker/.+|var/lib/containerd/.+|snap/.+)($$|/)
+    pid: host
+    volumes: ["/:/host:ro"]                   # read-only view of the host; no ports published
+    restart: unless-stopped
+    networks: [codeguardian]
+
   loki:
     image: grafana/loki:3.4.2
     command: ["-config.file=/etc/loki/config.yaml"]
@@ -166,6 +176,10 @@ services:
     image: python:3.11-slim
     command: ["python", "-u", "/app/sink.py"]
     user: "65534"
+    environment:                              # only the Slack settings, never the app's secrets
+      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
+      SLACK_MIN_SEVERITY: ${SLACK_MIN_SEVERITY:-sev3}
+      RUNBOOK_BASE_URL: ${RUNBOOK_BASE_URL:-}
     volumes: ["./monitoring/alert_sink/sink.py:/app/sink.py:ro"]
     ports: ["127.0.0.1:9096:8080"]
     restart: unless-stopped
@@ -180,6 +194,7 @@ services:
       GF_AUTH_ANONYMOUS_ENABLED: "false"
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-http://localhost:3001/}   # links in alerts (Slack buttons)
     volumes:
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro

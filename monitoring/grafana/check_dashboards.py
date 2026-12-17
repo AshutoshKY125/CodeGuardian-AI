@@ -54,7 +54,7 @@ def run(kind: str, expr: str, is_log: bool) -> tuple[str | None, int]:
 def main() -> int:
     rng = sys.argv[sys.argv.index("--range") + 1] if "--range" in sys.argv else "6h"
     errors = empty = total = 0
-    for f in sorted(DIR.glob("*.json")):
+    for f in sorted(DIR.glob("cg-*.json")):  # our dashboards; 1860 is upstream-maintained
         d = json.loads(f.read_text())
         print(f"\n== {d['title']}")
         for p in d["panels"]:

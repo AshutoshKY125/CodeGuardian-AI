@@ -1,8 +1,8 @@
 # End-to-end feature check
 
-Run 2026-12-17 06:22 UTC by `python -m evaluation.e2e_check` against the Azure VM vm-cg-ashu (https://codeguardian-ashu.eastus.cloudapp.azure.com, checked through an SSH tunnel) with live Azure services.
+Run 2026-12-17 07:21 UTC by `python -m evaluation.e2e_check` against the local Docker Compose stack with live Azure services.
 
-**34 passed · 0 failed · 0 skipped**
+**34 passed · 3 failed · 1 skipped**
 
 | Area | Feature | Result | Evidence |
 |---|---|---|---|
@@ -31,12 +31,16 @@ Run 2026-12-17 06:22 UTC by `python -m evaluation.e2e_check` against the Azure V
 | PR gate | Check run published on GitHub with the gate's conclusion | ✅ PASS | PR #1 head bad1f58d: check run 'failure CodeGuardian AI: block' (1s) |
 | PR gate | Human-in-the-loop: blocked PR waits for an authorised reviewer | ✅ PASS | scan-98790444a4ba status awaiting_review (next: human_review); override by non-reviewer → 403 (not overridden) (1s) |
 | PR gate | Fail closed: PR scan of the wrong commit is BLOCKED | ✅ PASS | BLOCK - fail closed: prepare_repo: [VALIDATION_FAILED] checked-out commit a414fe00dcbd is not the PR head e9fb625ade24 (6s) |
-| Observability | One trace per scan across all services | ✅ PASS | trace d450f38ec2f0: 533 spans, 7 services; span kinds ['scan.run', 'workflow.node.scan', 'agent.scan', 'tool.call', 'llm.call', 'rag.retrieve'] (0s) |
-| Observability | Structured JSON logs in Loki, joined by scan_id and trace_id | ✅ PASS | 175 lines from 5 services; 175 carry the scan's trace_id (4s) |
-| Observability | Business metrics in Prometheus | ✅ PASS | 8 metric families present; cg_scans_total = 5 since the last restart (8s) |
+| Observability | One trace per scan across all services | ❌ FAIL | KeyError: 'full' (0s) |
+| Observability | Structured JSON logs in Loki, joined by scan_id and trace_id | ❌ FAIL | KeyError: 'full' (0s) |
+| Observability | Business metrics in Prometheus | ❌ FAIL | ['cg_findings_total', 'cg_llm_tokens', 'cg_tool_calls', 'cg_scan_tokens_count'] (0s) |
 | Observability | Six Grafana dashboards provisioned; all panel queries run | ✅ PASS | 6 dashboards; 106 queries: 0 errors, 3 empty (90s) |
 | Observability | 13 alert rules healthy; contact point receiving | ✅ PASS | 13 rules, all healthy; firing now: ['Exception spike', 'Gate fail-closed spike', 'Prompt-injection attempt', 'Scans failing']; 4 deliveries held by alert-sink (2s) |
-| Observability | SLO recording rules evaluated | ✅ PASS | sli_orchestrator_availability 98.55%; sli_scans_ok 57.13%; sli_pr_decision_in_time 100.00%; sli_llm_success 100.00% (1s) |
-| Observability | Blackbox probes (liveness and readiness, 18 targets) | ✅ PASS | 18/18 probes up (1s) |
-| Observability | Telemetry hygiene audit (no secrets, code or personal data stored) | ✅ PASS | logs: 1601 lines · traces: 1328 spans · metric labels: 30 names · PASS: no secrets, source code or personal data found (35s) |
+| Observability | SLO recording rules evaluated | ✅ PASS | sli_orchestrator_availability 98.65%; sli_scans_ok 65.92%; sli_llm_success 99.53%; sli_pr_decision_in_time 100.00% (0s) |
+| Observability | Blackbox probes (liveness and readiness, 18 targets) | ✅ PASS | 18/18 probes up (0s) |
+| Observability | Telemetry hygiene audit (no secrets, code or personal data stored) | ✅ PASS | logs: 4210 lines · traces: 3203 spans · metric labels: 30 names · PASS: no secrets, source code or personal data found (98s) |
 | Quality | Unit tests | ✅ PASS | all passed (131 tests) (10s) |
+| Observability | Seven Grafana dashboards provisioned (6 own + host 1860); all panel queries run | ✅ PASS | 7 dashboards; 106 queries: 0 errors, 24 empty (215s) |
+| Observability | 15 alert rules healthy; contact point receiving | ✅ PASS | 15 rules, all healthy; firing now: none; 0 deliveries held by alert-sink (0s) |
+| Observability | Host metrics (node-exporter): disk and memory headroom | ✅ PASS | disk: /var/lib 92% free; memory 69% available (alerts at 15 % / 10 %) (0s) |
+| Observability | Slack notifications from alert-sink | ⏭ SKIP | SLACK_WEBHOOK_URL not set (alerts still reach the webhook contact point) (0s) |

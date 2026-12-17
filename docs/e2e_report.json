@@ -1,5 +1,5 @@
 {
-  "run": "2026-12-17 06:22 UTC",
+  "run": "2026-12-17 07:21 UTC",
   "results": [
     {
       "area": "Platform",
@@ -154,20 +154,20 @@
     {
       "area": "Observability",
       "feature": "One trace per scan across all services",
-      "status": "PASS",
-      "evidence": "trace d450f38ec2f0: 533 spans, 7 services; span kinds ['scan.run', 'workflow.node.scan', 'agent.scan', 'tool.call', 'llm.call', 'rag.retrieve'] (0s)"
+      "status": "FAIL",
+      "evidence": "KeyError: 'full' (0s)"
     },
     {
       "area": "Observability",
       "feature": "Structured JSON logs in Loki, joined by scan_id and trace_id",
-      "status": "PASS",
-      "evidence": "175 lines from 5 services; 175 carry the scan's trace_id (4s)"
+      "status": "FAIL",
+      "evidence": "KeyError: 'full' (0s)"
     },
     {
       "area": "Observability",
       "feature": "Business metrics in Prometheus",
-      "status": "PASS",
-      "evidence": "8 metric families present; cg_scans_total = 5 since the last restart (8s)"
+      "status": "FAIL",
+      "evidence": "['cg_findings_total', 'cg_llm_tokens', 'cg_tool_calls', 'cg_scan_tokens_count'] (0s)"
     },
     {
       "area": "Observability",
@@ -185,25 +185,49 @@
       "area": "Observability",
       "feature": "SLO recording rules evaluated",
       "status": "PASS",
-      "evidence": "sli_orchestrator_availability 98.55%; sli_scans_ok 57.13%; sli_pr_decision_in_time 100.00%; sli_llm_success 100.00% (1s)"
+      "evidence": "sli_orchestrator_availability 98.65%; sli_scans_ok 65.92%; sli_llm_success 99.53%; sli_pr_decision_in_time 100.00% (0s)"
     },
     {
       "area": "Observability",
       "feature": "Blackbox probes (liveness and readiness, 18 targets)",
       "status": "PASS",
-      "evidence": "18/18 probes up (1s)"
+      "evidence": "18/18 probes up (0s)"
     },
     {
       "area": "Observability",
       "feature": "Telemetry hygiene audit (no secrets, code or personal data stored)",
       "status": "PASS",
-      "evidence": "logs: 1601 lines \u00b7 traces: 1328 spans \u00b7 metric labels: 30 names \u00b7 PASS: no secrets, source code or personal data found (35s)"
+      "evidence": "logs: 4210 lines \u00b7 traces: 3203 spans \u00b7 metric labels: 30 names \u00b7 PASS: no secrets, source code or personal data found (98s)"
     },
     {
       "area": "Quality",
       "feature": "Unit tests",
       "status": "PASS",
       "evidence": "all passed (131 tests) (10s)"
+    },
+    {
+      "area": "Observability",
+      "feature": "Seven Grafana dashboards provisioned (6 own + host 1860); all panel queries run",
+      "status": "PASS",
+      "evidence": "7 dashboards; 106 queries: 0 errors, 24 empty (215s)"
+    },
+    {
+      "area": "Observability",
+      "feature": "15 alert rules healthy; contact point receiving",
+      "status": "PASS",
+      "evidence": "15 rules, all healthy; firing now: none; 0 deliveries held by alert-sink (0s)"
+    },
+    {
+      "area": "Observability",
+      "feature": "Host metrics (node-exporter): disk and memory headroom",
+      "status": "PASS",
+      "evidence": "disk: /var/lib 92% free; memory 69% available (alerts at 15 % / 10 %) (0s)"
+    },
+    {
+      "area": "Observability",
+      "feature": "Slack notifications from alert-sink",
+      "status": "SKIP",
+      "evidence": "SLACK_WEBHOOK_URL not set (alerts still reach the webhook contact point) (0s)"
     }
   ]
 }

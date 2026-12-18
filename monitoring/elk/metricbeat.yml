@@ -1,0 +1,28 @@
+# Metricbeat (replaces node-exporter and the collector's docker_stats receiver):
+#   system module  - the host: CPU, load, memory, filesystems, network (read through /hostfs, read-only)
+#   docker module  - this project's containers: CPU, memory, network, restarts/health
+metricbeat.modules:
+  - module: system
+    metricsets: [cpu, load, memory, network, filesystem, fsstat, uptime]
+    period: 15s
+    hostfs: "/hostfs"                 # read the host through the read-only /hostfs mount
+    filesystem.ignore_types: [tmpfs, devtmpfs, overlay, squashfs, 9p, proc, sysfs, cgroup2, nsfs, rootfs]
+  - module: docker
+    metricsets: [container, cpu, memory, network, healthcheck, info]
+    hosts: ["unix:///var/run/docker.sock"]
+    period: 15s
+processors:
+  # docker metrics of other Compose projects on the same machine are dropped (Compose names: <project>-<service>-<n>)
+  - drop_event:
+      when:
+        and:
+          - has_fields: ["container.name"]
+          - not:
+              regexp:
+                container.name: "^capstone_demo-"
+output.elasticsearch:
+  hosts: ["http://elasticsearch:9200"]
+  username: "elastic"
+  password: "${ELASTIC_PASSWORD}"
+setup.dashboards.enabled: false
+logging.level: warning

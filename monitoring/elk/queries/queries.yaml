@@ -1,0 +1,81 @@
+# CodeGuardian query pack for the ELK stack: spec 7.10's six reference queries plus our own, in ES|QL
+# (Elasticsearch's piped query language; free Basic licence). Run them in Kibana -> Discover -> ES|QL, or:
+#   python monitoring/elk/queries/check_queries.py [--scan-id scan-xxxx]
+# Placeholders: $scan_id (latest scan if not given), $service.
+queries:
+  - id: q1_scan_duration
+    title: Scan duration (avg and p95, ms) by mode
+    spec: "7.10 #1"
+    esql: |
+      FROM logs-codeguardian-* | WHERE event.action == "scan.completed"
+      | STATS avg_ms = AVG(cg.duration_ms), p95_ms = PERCENTILE(cg.duration_ms, 95), scans = COUNT(*) BY cg.mode
+  - id: q2_failure_rate_per_service
+    title: Failure rate per service (server transactions)
+    spec: "7.10 #2"
+    esql: |
+      FROM traces-apm* | WHERE processor.event == "transaction"
+      | EVAL failed = CASE(event.outcome == "failure", 1, 0)
+      | STATS failure_rate = AVG(failed), requests = COUNT(*) BY service.name | SORT failure_rate DESC
+  - id: q3_top_exceptions
+    title: Top exceptions in the last 24 hours
+    spec: "7.10 #3"
+    esql: |
+      FROM logs-codeguardian-* | WHERE @timestamp > NOW() - 24 hours AND cg.exception_type IS NOT NULL
+      | STATS n = COUNT(*) BY service.name, cg.exception_type | SORT n DESC | LIMIT 10
+  - id: q4_one_scan
+    title: Everything that happened in one scan, all services, in order
+    spec: "7.10 #4"
+    esql: |
+      FROM logs-codeguardian-* | WHERE cg.scan_id == "$scan_id"
+      | KEEP @timestamp, service.name, log.level, event.action, cg.step, cg.tool, cg.duration_ms, trace.id
+      | SORT @timestamp | LIMIT 500
+  - id: q5_container_errors
+    title: ERROR lines of one service
+    spec: "7.10 #5"
+    esql: |
+      FROM logs-codeguardian-* | WHERE service.name == "$service" AND log.level IN ("ERROR", "CRITICAL")
+      | KEEP @timestamp, event.action, cg.error_code, cg.exception_type, cg.scan_id | SORT @timestamp DESC | LIMIT 50
+  - id: q6_tokens_per_day
+    title: Tokens and estimated cost per day and deployment
+    spec: "7.10 #6"
+    esql: |
+      FROM logs-codeguardian-* | WHERE event.action == "llm.call"
+      | EVAL day = DATE_TRUNC(1 day, @timestamp)
+      | STATS prompt = SUM(cg.tokens_in), completion = SUM(cg.tokens_out), cost_usd = SUM(cg.cost_usd) BY day, cg.deployment
+      | SORT day DESC
+  - id: q7_slowest_steps
+    title: Slowest agent steps (p95 ms)
+    esql: |
+      FROM logs-codeguardian-* | WHERE event.action == "step.completed"
+      | STATS p95_ms = PERCENTILE(cg.duration_ms, 95), n = COUNT(*) BY cg.step | SORT p95_ms DESC | LIMIT 5
+  - id: q8_tool_errors
+    title: Most frequent tool errors (24 h)
+    esql: |
+      FROM logs-codeguardian-* | WHERE @timestamp > NOW() - 24 hours AND event.action == "tool.call" AND cg.status == "error"
+      | STATS n = COUNT(*) BY cg.tool | SORT n DESC | LIMIT 5
+  - id: q9_scans_per_repository
+    title: Scans per repository and outcome (24 h)
+    esql: |
+      FROM logs-codeguardian-* | WHERE @timestamp > NOW() - 24 hours AND event.action IN ("scan.completed", "scan.failed")
+      | STATS n = COUNT(*) BY cg.repository, cg.status
+  - id: q10_failed_scans
+    title: Failed scans with their trace id (investigation start point)
+    esql: |
+      FROM logs-codeguardian-* | WHERE event.action == "scan.failed"
+      | KEEP @timestamp, cg.scan_id, cg.repository, cg.error_code, cg.failed_step, trace.id | SORT @timestamp DESC | LIMIT 20
+  - id: q11_errors_by_code
+    title: Classified errors by code and service (1 h)
+    esql: |
+      FROM logs-codeguardian-* | WHERE @timestamp > NOW() - 1 hour AND cg.error_code IS NOT NULL
+      | STATS n = COUNT(*) BY cg.error_code, service.name | SORT n DESC
+  - id: q12_not_ready
+    title: Monitors with failed probes (last 5 min)
+    esql: |
+      FROM heartbeat-* | WHERE @timestamp > NOW() - 5 minutes
+      | EVAL down = CASE(monitor.status == "down", 1, 0)
+      | STATS failed_checks = SUM(down), checks = COUNT(*) BY monitor.id | SORT failed_checks DESC
+  - id: q13_failed_runs_by_code
+    title: Failed or incomplete runs by error code and step (24 h)
+    esql: |
+      FROM logs-codeguardian-* | WHERE @timestamp > NOW() - 24 hours AND event.action IN ("scan.completed", "scan.failed") AND cg.error_code IS NOT NULL
+      | STATS n = COUNT(*) BY cg.error_code, cg.failed_step

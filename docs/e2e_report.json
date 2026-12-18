@@ -1,95 +1,95 @@
 {
-  "run": "2026-12-17 07:32 UTC",
+  "run": "2026-12-18 05:20 UTC",
   "results": [
     {
       "area": "Platform",
       "feature": "Liveness /health on all 9 services",
       "status": "PASS",
-      "evidence": "9/9 return 200 (7s)"
+      "evidence": "9/9 return 200 (0s)"
     },
     {
       "area": "Platform",
       "feature": "Readiness /ready (Azure OpenAI, Search, Cosmos, Blob, tools, GitHub)",
       "status": "PASS",
-      "evidence": "9/9 ready; dependencies checked: analysers, aoai, blob, cosmos, git, github_app, github_mcp, search, workspace (9s)"
+      "evidence": "9/9 ready; dependencies checked: analysers, aoai, blob, cosmos, git, github_app, github_mcp, search, workspace (2s)"
     },
     {
       "area": "Platform",
       "feature": "A2A agent cards (5 agents, skills advertised)",
       "status": "PASS",
-      "evidence": "scanner-agent: scan_files, scan_diff; validator-agent: validate_findings; report-agent: build_report; report-validator-agent: validate_report; pr-gate-agent: decide_pr, publish_result (5s)"
+      "evidence": "scanner-agent: scan_files, scan_diff; validator-agent: validate_findings; report-agent: build_report; report-validator-agent: validate_report; pr-gate-agent: decide_pr, publish_result (0s)"
     },
     {
       "area": "Platform",
       "feature": "Web UI and presentation served",
       "status": "PASS",
-      "evidence": "/ui/, presentation, app.js 200; default repo AshutoshKY125/codeguardian-sandbox (5s)"
+      "evidence": "/ui/, presentation, app.js 200; default repo AshutoshKY125/codeguardian-sandbox (0s)"
     },
     {
       "area": "Security",
       "feature": "Caller identity required (no X-User \u2192 401)",
       "status": "PASS",
-      "evidence": "POST /scans without identity \u2192 401 (1s)"
+      "evidence": "POST /scans without identity \u2192 401 (0s)"
     },
     {
       "area": "Security",
       "feature": "Input validation (bad repo name, non-https URL)",
       "status": "PASS",
-      "evidence": "repo '../etc' \u2192 422; repo_url file:// \u2192 422 (2s)"
+      "evidence": "repo '../etc' \u2192 422; repo_url file:// \u2192 422 (0s)"
     },
     {
       "area": "Security",
       "feature": "Webhook HMAC (X-Hub-Signature-256) over the raw body",
       "status": "PASS",
-      "evidence": "forged signature \u2192 401; valid signature (ping) \u2192 202 {\"status\":\"pong\"} (2s)"
+      "evidence": "forged signature \u2192 401; valid signature (ping) \u2192 202 {\"status\":\"pong\"} (0s)"
     },
     {
       "area": "Security",
       "feature": "Webhook: real signed 'opened' event accepted once, redelivery deduplicated, others ignored",
       "status": "PASS",
-      "evidence": "opened \u2192 {\"status\":\"accepted\"} (starts the PR #2 gate exactly as GitHub would); same delivery id \u2192 {\"status\":\"duplicate\"}; action 'closed' \u2192 {\"status\":\"ignored\"} (3s)"
+      "evidence": "opened \u2192 {\"status\":\"accepted\"} (starts the PR #2 gate exactly as GitHub would); same delivery id \u2192 {\"status\":\"duplicate\"}; action 'closed' \u2192 {\"status\":\"ignored\"} (1s)"
     },
     {
       "area": "Security",
       "feature": "Path safety in repo-mcp (traversal rejected)",
       "status": "PASS",
-      "evidence": "read_file('../../etc', 'passwd') \u2192 rejected: path outside workspace (5s)"
+      "evidence": "read_file('../../etc', 'passwd') \u2192 rejected: path outside workspace (4s)"
     },
     {
       "area": "Security",
       "feature": "Reviewer role for overrides and suppressions",
       "status": "PASS",
-      "evidence": "override by non-reviewer \u2192 403; false-positive by non-reviewer \u2192 403 (2s)"
+      "evidence": "override by non-reviewer \u2192 403; false-positive by non-reviewer \u2192 403 (0s)"
     },
     {
       "area": "Security",
       "feature": "A2A service auth (agent rejects a call without the token)",
       "status": "PASS",
-      "evidence": "unauthenticated JSON-RPC to validator-agent /a2a/jsonrpc \u2192 401 (1s)"
+      "evidence": "unauthenticated JSON-RPC to validator-agent /a2a/jsonrpc \u2192 401 (0s)"
     },
     {
       "area": "Full scan",
       "feature": "Full scan completes (clone \u2192 analysers \u2192 LLM review \u2192 validate \u2192 report \u2192 publish)",
       "status": "PASS",
-      "evidence": "scan-514d5f44ad35 completed in 33 s; findings by severity {'critical': 6, 'major': 4, 'minor': 2, 'info': 1} (34s)"
+      "evidence": "scan-91773e3ebc26 completed in 68 s; findings by severity {'critical': 6, 'major': 4, 'minor': 2, 'info': 1} (68s)"
     },
     {
       "area": "Full scan",
       "feature": "Findings carry file, line, severity, category, CWE (one schema)",
       "status": "PASS",
-      "evidence": "13 findings, all with file/line/severity/category; 7 with CWE (1s)"
+      "evidence": "13 findings, all with file/line/severity/category; 7 with CWE (0s)"
     },
     {
       "area": "Full scan",
       "feature": "HTML report (executive summary, findings, fixes)",
       "status": "PASS",
-      "evidence": "15,559 bytes; contains ['Executive summary', 'CWE', 'fix'] (1s)"
+      "evidence": "15,418 bytes; contains ['Executive summary', 'CWE', 'fix'] (0s)"
     },
     {
       "area": "Full scan",
       "feature": "Run history, Blob report links, token use",
       "status": "PASS",
-      "evidence": "history: status completed, complete True, 29098 ms, 23113 tokens (budget 150000) (1s)"
+      "evidence": "history: status completed, complete True, 67308 ms, 23121 tokens (budget 150000) (1s)"
     },
     {
       "area": "Full scan",
@@ -101,13 +101,13 @@
       "area": "Full scan",
       "feature": "RAG: knowledge-base retrieval used for guidance",
       "status": "PASS",
-      "evidence": "12 rag.retrieve spans in the scan trace (AI Search, index security-knowledge) (11s)"
+      "evidence": "12 rag.retrieve spans in the scan trace (AI Search, index security-knowledge) (0s)"
     },
     {
       "area": "Full scan",
       "feature": "Prompt-injection attempt in scanned code logged as a security event",
       "status": "PASS",
-      "evidence": "ignore-instructions at app/service.py:1 (1s)"
+      "evidence": "ignore-instructions at app/service.py:1 (0s)"
     },
     {
       "area": "Full scan",
@@ -125,13 +125,13 @@
       "area": "PR gate",
       "feature": "PR with vulnerabilities is BLOCKED (check run + review on GitHub)",
       "status": "PASS",
-      "evidence": "PR #1 scan-aa0a9743f429: BLOCK in 19 s - 2 blocking finding(s) (21s)"
+      "evidence": "PR #1 scan-ab686c7d56ab: BLOCK in 41 s - 2 blocking finding(s) (44s)"
     },
     {
       "area": "PR gate",
       "feature": "Docs-only PR is APPROVED",
       "status": "PASS",
-      "evidence": "PR #2 scan-e36eabfa7118: APPROVE in 10 s - no findings (12s)"
+      "evidence": "PR #2 scan-1352347a56c4: APPROVE in 16 s - no findings (19s)"
     },
     {
       "area": "PR gate",
@@ -143,79 +143,79 @@
       "area": "PR gate",
       "feature": "Human-in-the-loop: blocked PR waits for an authorised reviewer",
       "status": "PASS",
-      "evidence": "scan-aa0a9743f429 status awaiting_review (next: human_review); override by non-reviewer \u2192 403 (not overridden) (1s)"
+      "evidence": "scan-ab686c7d56ab status awaiting_review (next: human_review); override by non-reviewer \u2192 403 (not overridden) (0s)"
     },
     {
       "area": "PR gate",
       "feature": "Fail closed: PR scan of the wrong commit is BLOCKED",
       "status": "PASS",
-      "evidence": "BLOCK - fail closed: prepare_repo: [VALIDATION_FAILED] checked-out commit a414fe00dcbd is not the PR head e9fb625ade24 (6s)"
+      "evidence": "BLOCK - fail closed: prepare_repo: [VALIDATION_FAILED] checked-out commit a414fe00dcbd is not the PR head e9fb625ade24 (8s)"
     },
     {
       "area": "Observability",
-      "feature": "One trace per scan across all services",
+      "feature": "One trace per scan across all services (Elastic APM)",
       "status": "PASS",
-      "evidence": "trace ae1f502fa345: 533 spans, 7 services; span kinds ['scan.run', 'workflow.node.scan', 'agent.scan', 'tool.call', 'llm.call', 'rag.retrieve'] (0s)"
+      "evidence": "trace 9d294903d79b: 520 spans, 7 services; span kinds ['workflow.node.scan', 'agent.scan', 'tool.call', 'llm.call', 'rag.retrieve'] (0s)"
     },
     {
       "area": "Observability",
-      "feature": "Structured JSON logs in Loki, joined by scan_id and trace_id",
+      "feature": "Structured JSON logs in Elasticsearch (Filebeat -> Logstash), joined by scan_id and trace.id",
       "status": "PASS",
-      "evidence": "173 lines from 5 services; 173 carry the scan's trace_id (1s)"
+      "evidence": "162 lines from 5 services; 162 carry the scan's trace.id (0s)"
     },
     {
       "area": "Observability",
-      "feature": "Business metrics in Prometheus",
+      "feature": "Metrics in Elasticsearch: cg.* via APM, host + containers via Metricbeat",
       "status": "PASS",
-      "evidence": "8 metric families present; cg_scans_total = 5 since the last restart (8s)"
+      "evidence": "8 cg.* metric families in metrics-apm; last 5 min: 577 host + 1663 container metric documents (0s)"
     },
     {
       "area": "Observability",
-      "feature": "Seven Grafana dashboards provisioned (6 own + host 1860); all panel queries run",
+      "feature": "Seven Kibana dashboards imported; every panel renders",
       "status": "PASS",
-      "evidence": "7 dashboards; 106 queries: 0 errors, 17 empty (86s)"
+      "evidence": "7 dashboards; 73 panels: 0 errors, 26 empty; saved objects missing in Kibana: 0 (17s)"
     },
     {
       "area": "Observability",
-      "feature": "15 alert rules healthy; contact point receiving",
+      "feature": "15 alert rules (16 ElastAlert2 rules) running; alerts reach alert-sink",
       "status": "PASS",
-      "evidence": "15 rules, all healthy; firing now: ['Prompt-injection attempt']; 0 deliveries held by alert-sink (2s)"
+      "evidence": "16 rules ran in the last 30 min (some run every 15 min), 0 rule errors; 1 alerts sent; 0 held by alert-sink (0s)"
     },
     {
       "area": "Observability",
-      "feature": "SLO recording rules evaluated",
+      "feature": "SLOs computable from the stored data",
       "status": "PASS",
-      "evidence": "sli_orchestrator_availability 98.91%; sli_scans_ok 75.04%; sli_pr_decision_in_time 100.00%; sli_llm_success 100.00% (2s)"
+      "evidence": "orchestrator availability 99.54%; scans without system error 87.50%; LLM calls succeeding 100.00% (0s)"
     },
     {
       "area": "Observability",
-      "feature": "Host metrics (node-exporter): disk and memory headroom",
+      "feature": "Heartbeat probes (liveness and readiness, 18 monitors)",
       "status": "PASS",
-      "evidence": "disk: / 87% free; memory 86% available (alerts at 15 % / 10 %) (1s)"
+      "evidence": "18/18 monitors up (latest result each) (0s)"
+    },
+    {
+      "area": "Observability",
+      "feature": "Host metrics (Metricbeat): data disk and memory headroom",
+      "status": "PASS",
+      "evidence": "data disk 5% used, memory 56% used (alerts at 85 % / 90 %) (0s)"
     },
     {
       "area": "Observability",
       "feature": "Slack notifications from alert-sink",
       "status": "SKIP",
-      "evidence": "SLACK_WEBHOOK_URL not set (alerts still reach the webhook contact point) (1s)"
-    },
-    {
-      "area": "Observability",
-      "feature": "Blackbox probes (liveness and readiness, 18 targets)",
-      "status": "PASS",
-      "evidence": "18/18 probes up (1s)"
+      "evidence": "SLACK_WEBHOOK_URL not set (alerts still reach the webhook receiver) (0s)"
     },
     {
       "area": "Observability",
       "feature": "Telemetry hygiene audit (no secrets, code or personal data stored)",
       "status": "PASS",
-      "evidence": "logs: 3477 lines \u00b7 traces: 2779 spans \u00b7 metric labels: 30 names \u00b7 PASS: no secrets, source code or personal data found (98s)"
+      "evidence": "logs: 2314 lines \u00b7 traces: 1135 spans \u00b7 metric labels: 29 names \u00b7 PASS: no secrets, source code or personal data found (2s)"
     },
     {
       "area": "Quality",
       "feature": "Unit tests",
       "status": "PASS",
-      "evidence": "all passed (136 tests) (10s)"
+      "evidence": "all passed (133 tests) (14s)"
     }
   ]
 }

@@ -1,18 +1,24 @@
-# CodeGuardian AI - local multi-service stack (Phase 9) + monitoring stack (Phase 13).
-#   Logs: container stdout (JSON) -> Grafana Alloy -> Loki (Phase 14).
-#   Grafana http://localhost:3001 (admin / GRAFANA_ADMIN_PASSWORD from .env), Prometheus http://localhost:9090
+# CodeGuardian AI - local multi-service stack (Phase 9) + ELK monitoring stack (v1.2).
+#   Logs: container stdout (JSON) -> Filebeat -> Logstash -> Elasticsearch; traces/metrics: OTel -> APM Server.
+#   Kibana http://localhost:5601 (elastic / ELASTIC_PASSWORD, or viewer / KIBANA_VIEWER_PASSWORD from .env)
 #   docker compose up --build        then  http://localhost:8080/docs (ORCHESTRATOR_HOST_PORT)
 # Secrets and Azure endpoints come from .env (az login does not work inside containers, so local
 # Compose runs use the optional keys in .env; Azure uses managed identity). Ports bind to 127.0.0.1.
 # The GitHub App key file (GITHUB_PRIVATE_KEY_PATH in .env) is mounted read-only into repo-mcp and
 # github-mcp only.
 
-name: capstone_demo   # fixed project name: Alloy collects logs only from this project
+name: capstone_demo   # fixed project name: Filebeat/Metricbeat read only this project's containers
+
+# Logs as rotated JSON files that Filebeat can read (Docker Desktop defaults to the binary "local" driver).
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
 
 x-common: &common
   env_file: .env
   restart: unless-stopped
   networks: [codeguardian]
+  logging: *logging
 
 x-agent-env: &agent-env
   AGENT_TRANSPORT: a2a
@@ -27,7 +33,7 @@ x-agent-env: &agent-env
   PRGATE_A2A_URL: http://pr-gate-agent:8000
   MCP_HOST: 0.0.0.0
   PORT: "8000"
-  # Phase 13 telemetry: every service exports OTLP to the collector (traces -> Tempo, metrics -> Prometheus)
+  # Telemetry: every service exports OTLP to the collector (-> Elastic APM Server -> Elasticsearch)
   OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
   OTEL_METRIC_EXPORT_INTERVAL: "10000"
   OTEL_INSTRUMENTATION_A2A_SDK_ENABLED: "false"   # SDK-internal spans are noise; ours cover the agent steps
@@ -96,120 +102,175 @@ services:
     ports: ["127.0.0.1:${ORCHESTRATOR_HOST_PORT:-8080}:8000"]   # 8000 is often taken locally
     depends_on: [repo-mcp, scanner-agent, validator-agent, report-agent, report-validator-agent, pr-gate-agent]
 
-  # ---------------------------------------------------------------- monitoring (Phase 13+)
-  # No env_file here: the monitoring stack never sees application secrets.
+  # ---------------------------------------------------------------- monitoring: ELK stack (v1.2)
+  # Elasticsearch stores logs, traces and metrics; Kibana shows them; Logstash + Filebeat ship logs;
+  # APM Server takes OpenTelemetry traces/metrics; Metricbeat = host + containers; Heartbeat = uptime;
+  # ElastAlert2 = alert rules (Kibana's Slack/webhook connectors need a paid licence). All Elastic images
+  # are pinned to 8.19.0 (free Basic licence). No env_file: only the Elastic password where needed.
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.19.0
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "true"            # users + passwords (free); internal HTTP without TLS
+      xpack.security.http.ssl.enabled: "false"
+      xpack.security.transport.ssl.enabled: "false"
+      xpack.license.self_generated.type: basic
+      ELASTIC_PASSWORD: ${ELASTIC_PASSWORD:?set ELASTIC_PASSWORD in .env}
+      ES_JAVA_OPTS: -Xms${ES_HEAP:-1g} -Xmx${ES_HEAP:-1g}
+    volumes: ["es-data:/usr/share/elasticsearch/data"]
+    ports: ["127.0.0.1:9200:9200"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf -u elastic:$${ELASTIC_PASSWORD} 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s' >/dev/null"]  # gitleaks:allow (variable reference, no secret)
+      interval: 10s
+      retries: 30
+    restart: unless-stopped
+    networks: [codeguardian]
+
+  es-setup:                                   # one-shot: kibana_system password, viewer user, retention
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.19.0
+    command: ["bash", "/setup/es_setup.sh"]
+    environment:
+      ELASTIC_PASSWORD: ${ELASTIC_PASSWORD}
+      KIBANA_SYSTEM_PASSWORD: ${KIBANA_SYSTEM_PASSWORD:?set KIBANA_SYSTEM_PASSWORD in .env}
+      KIBANA_VIEWER_PASSWORD: ${KIBANA_VIEWER_PASSWORD:?set KIBANA_VIEWER_PASSWORD in .env}
+    volumes: ["./monitoring/elk/setup:/setup:ro"]
+    restart: "no"
+    networks: [codeguardian]
+    depends_on: { elasticsearch: { condition: service_healthy } }
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.19.0
+    environment:
+      ELASTICSEARCH_HOSTS: '["http://elasticsearch:9200"]'
+      ELASTICSEARCH_USERNAME: kibana_system
+      ELASTICSEARCH_PASSWORD: ${KIBANA_SYSTEM_PASSWORD}
+      XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY: ${KIBANA_ENCRYPTION_KEY:?set KIBANA_ENCRYPTION_KEY in .env}
+      XPACK_SECURITY_ENCRYPTIONKEY: ${KIBANA_ENCRYPTION_KEY}
+      XPACK_REPORTING_ENCRYPTIONKEY: ${KIBANA_ENCRYPTION_KEY}
+      SERVER_PUBLICBASEURL: ${KIBANA_PUBLIC_URL:-http://localhost:5601}
+      TELEMETRY_OPTIN: "false"
+      NODE_OPTIONS: --max-old-space-size=1024
+    ports: ["127.0.0.1:5601:5601"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:5601/api/status | grep -q 'available'"]
+      interval: 15s
+      retries: 40
+    restart: unless-stopped
+    networks: [codeguardian]
+    depends_on: { es-setup: { condition: service_completed_successfully } }
+
+  kibana-setup:                               # one-shot: data views + dashboards (saved objects as code)
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.19.0
+    command: ["bash", "/kibana/import.sh"]
+    environment: { ELASTIC_PASSWORD: "${ELASTIC_PASSWORD}" }
+    volumes: ["./monitoring/elk/kibana:/kibana:ro"]
+    restart: "no"
+    networks: [codeguardian]
+    depends_on: { kibana: { condition: service_healthy } }
+
+  logstash:
+    image: docker.elastic.co/logstash/logstash:8.19.0
+    environment:
+      ELASTIC_PASSWORD: ${ELASTIC_PASSWORD}
+      LS_JAVA_OPTS: -Xms512m -Xmx512m
+      PRICE_IN_PER_M: ${PRICE_IN_PER_M:-2}      # USD per 1M prompt tokens (gpt-4.1 list price)
+      PRICE_OUT_PER_M: ${PRICE_OUT_PER_M:-8}
+    volumes:
+      - ./monitoring/elk/logstash/pipeline:/usr/share/logstash/pipeline:ro
+      - ./monitoring/elk/logstash/logstash.yml:/usr/share/logstash/config/logstash.yml:ro
+    restart: unless-stopped
+    networks: [codeguardian]
+    depends_on: { elasticsearch: { condition: service_healthy } }
+
+  filebeat:
+    image: docker.elastic.co/beats/filebeat:8.19.0
+    command: ["filebeat", "-e", "--strict.perms=false"]
+    user: root                                # reads Docker's log files and socket (read-only)
+    volumes:
+      - ./monitoring/elk/filebeat.yml:/usr/share/filebeat/filebeat.yml:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - filebeat-data:/usr/share/filebeat/data
+    restart: unless-stopped
+    networks: [codeguardian]
+    depends_on: [logstash]
+
+  apm-server:
+    image: docker.elastic.co/apm/apm-server:8.19.0
+    command: ["apm-server", "-e", "--strict.perms=false"]
+    environment: { ELASTIC_PASSWORD: "${ELASTIC_PASSWORD}" }
+    volumes: ["./monitoring/elk/apm-server.yml:/usr/share/apm-server/apm-server.yml:ro"]
+    restart: unless-stopped
+    networks: [codeguardian]
+    depends_on: { elasticsearch: { condition: service_healthy } }
+
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.120.0
     command: ["--config=/etc/otelcol/config.yaml"]
-    user: "0"                               # needs to read the Docker socket for container stats
-    volumes:
-      - ./monitoring/otel-collector.yaml:/etc/otelcol/config.yaml:ro
-      - /var/run/docker.sock:/var/run/docker.sock:ro
+    volumes: ["./monitoring/otel-collector.yaml:/etc/otelcol/config.yaml:ro"]
     ports: ["127.0.0.1:4318:4318"]          # lets services run outside Docker export too
     restart: unless-stopped
     networks: [codeguardian]
-    depends_on: [tempo, prometheus]
+    depends_on: [apm-server]
 
-  tempo:
-    image: grafana/tempo:2.7.1
-    command: ["-config.file=/etc/tempo.yaml"]
-    user: "0"                                # writes to the named volume; local dev only
-    volumes: ["./monitoring/tempo.yaml:/etc/tempo.yaml:ro", "tempo-data:/var/tempo"]
-    ports: ["127.0.0.1:3200:3200"]
-    restart: unless-stopped
-    networks: [codeguardian]
-
-  prometheus:
-    image: prom/prometheus:v3.2.1
-    command:
-      - --config.file=/etc/prometheus/prometheus.yml
-      - --storage.tsdb.retention.time=30d
-      - --web.enable-remote-write-receiver   # Tempo service-graph / span metrics
-      - --enable-feature=exemplar-storage    # jump from a latency point to its trace
-    volumes: ["./monitoring/prometheus:/etc/prometheus:ro", "prometheus-data:/prometheus"]
-    ports: ["127.0.0.1:9090:9090"]
-    restart: unless-stopped
-    networks: [codeguardian]
-
-  blackbox:
-    image: prom/blackbox-exporter:v0.25.0
-    command: ["--config.file=/etc/blackbox/blackbox.yml"]
-    volumes: ["./monitoring/blackbox.yml:/etc/blackbox/blackbox.yml:ro"]
-    restart: unless-stopped
-    networks: [codeguardian]
-
-  node-exporter:                              # host CPU, memory, disk, network (dashboard 1860, host alerts)
-    image: prom/node-exporter:v1.8.2
-    command:
-      - --path.rootfs=/host
-      - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run|var/lib/docker/.+|var/lib/containerd/.+|snap/.+)($$|/)
-    pid: host
-    volumes: ["/:/host:ro"]                   # read-only view of the host; no ports published
-    restart: unless-stopped
-    networks: [codeguardian]
-
-  loki:
-    image: grafana/loki:3.4.2
-    command: ["-config.file=/etc/loki/config.yaml"]
-    user: "0"                                # writes to the named volume; local dev only
-    volumes: ["./monitoring/loki.yaml:/etc/loki/config.yaml:ro", "loki-data:/loki"]
-    ports: ["127.0.0.1:3100:3100"]
-    restart: unless-stopped
-    networks: [codeguardian]
-
-  alloy:
-    image: grafana/alloy:v1.6.1
-    command: ["run", "--server.http.listen-addr=0.0.0.0:12345", "--storage.path=/var/lib/alloy/data",
-              "/etc/alloy/config.alloy"]
-    # The Docker socket lets Alloy read container logs. It is powerful (root-equivalent on the Docker
-    # host), so only Alloy gets it and its config only reads this project's containers. Local dev only;
-    # in Container Apps the platform ships stdout instead.
+  metricbeat:
+    image: docker.elastic.co/beats/metricbeat:8.19.0
+    command: ["metricbeat", "-e", "--strict.perms=false"]
+    user: root                                # host metrics + Docker socket (read-only)
+    environment: { ELASTIC_PASSWORD: "${ELASTIC_PASSWORD}" }
     volumes:
-      - ./monitoring/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - ./monitoring/elk/metricbeat.yml:/usr/share/metricbeat/metricbeat.yml:ro
+      - /proc:/hostfs/proc:ro
+      - /sys/fs/cgroup:/hostfs/sys/fs/cgroup:ro
+      - /:/hostfs:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
-    ports: ["127.0.0.1:12345:12345"]         # Alloy UI: pipeline status
     restart: unless-stopped
     networks: [codeguardian]
-    depends_on: [loki]
+    depends_on: { elasticsearch: { condition: service_healthy } }
 
-  alert-sink:                                 # Phase 17: Grafana webhook contact point (local)
+  heartbeat:
+    image: docker.elastic.co/beats/heartbeat:8.19.0
+    command: ["heartbeat", "-e", "--strict.perms=false"]
+    environment: { ELASTIC_PASSWORD: "${ELASTIC_PASSWORD}" }
+    volumes: ["./monitoring/elk/heartbeat.yml:/usr/share/heartbeat/heartbeat.yml:ro"]
+    restart: unless-stopped
+    networks: [codeguardian]
+    depends_on: { elasticsearch: { condition: service_healthy } }
+
+  elastalert:                                 # alert rules as code -> alert-sink (-> Slack)
+    image: jertel/elastalert2:2.26.0
+    environment:
+      ES_HOST: elasticsearch
+      ES_PORT: "9200"
+      ES_USERNAME: elastic
+      ES_PASSWORD: ${ELASTIC_PASSWORD}
+    volumes:
+      - ./monitoring/elk/elastalert/config.yaml:/opt/elastalert/config.yaml:ro
+      - ./monitoring/elk/elastalert/rules:/opt/elastalert/rules:ro
+    restart: unless-stopped
+    logging: *logging
+    networks: [codeguardian]
+    depends_on: { elasticsearch: { condition: service_healthy } }
+
+  alert-sink:                                 # alert receiver: log + /alerts + Slack (optional)
     image: python:3.11-slim
     command: ["python", "-u", "/app/sink.py"]
     user: "65534"
-    environment:                              # only the Slack settings, never the app's secrets
+    environment:                              # only the Slack/Kibana settings, never the app's secrets
       SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
       SLACK_MIN_SEVERITY: ${SLACK_MIN_SEVERITY:-sev3}
       RUNBOOK_BASE_URL: ${RUNBOOK_BASE_URL:-}
+      KIBANA_PUBLIC_URL: ${KIBANA_PUBLIC_URL:-http://localhost:5601}
     volumes: ["./monitoring/alert_sink/sink.py:/app/sink.py:ro"]
     ports: ["127.0.0.1:9096:8080"]
     restart: unless-stopped
+    logging: *logging
     networks: [codeguardian]
-
-  grafana:
-    image: grafana/grafana:11.5.2
-    environment:
-      GF_SECURITY_ADMIN_USER: admin
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}
-      GF_USERS_ALLOW_SIGN_UP: "false"
-      GF_AUTH_ANONYMOUS_ENABLED: "false"
-      GF_ANALYTICS_REPORTING_ENABLED: "false"
-      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
-      GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-http://localhost:3001/}   # links in alerts (Slack buttons)
-    volumes:
-      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
-      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
-      - grafana-data:/var/lib/grafana
-    ports: ["127.0.0.1:${GRAFANA_HOST_PORT:-3001}:3000"]   # 3000 is often taken locally
-    restart: unless-stopped
-    networks: [codeguardian]
-    depends_on: [prometheus, tempo, loki]
 
 volumes:
   work: {}
-  tempo-data: {}
-  prometheus-data: {}
-  grafana-data: {}
-  loki-data: {}
+  es-data: {}
+  filebeat-data: {}
 
 networks:
   codeguardian: {}

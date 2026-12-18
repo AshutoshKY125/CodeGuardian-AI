@@ -1,9 +1,0 @@
-# Dashboards are JSON files in monitoring/grafana/dashboards (Phase 16), loaded into the "CodeGuardian" folder.
-apiVersion: 1
-providers:
-  - name: codeguardian
-    folder: CodeGuardian
-    type: file
-    disableDeletion: true
-    allowUiUpdates: false
-    options: { path: /var/lib/grafana/dashboards, foldersFromFilesStructure: false }

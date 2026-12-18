@@ -4,7 +4,7 @@ An agentic code-review, vulnerability-scanning and **PR security gate** system o
 Read [SUMMARY.md](SUMMARY.md) for the requirements and [PLAN.md](PLAN.md) for phases and checkpoints. The architecture image is `docs/architecture.png`.
 
 ## Stack
-Python 3.11+, FastAPI, Pydantic v2 · LangChain and LangGraph · Microsoft Agent Framework and Foundry Agent Service · MCP (`mcp` FastMCP, streamable HTTP) · A2A Python SDK · Azure OpenAI, AI Search, Cosmos DB, Blob, Key Vault, Container Apps, ACR · OpenTelemetry, Prometheus, Tempo, Loki, Grafana Alloy, Grafana (monitoring, v1.1) · Semgrep, Bandit, pip-audit, Gitleaks, Ruff.
+Python 3.11+, FastAPI, Pydantic v2 · LangChain and LangGraph · Microsoft Agent Framework and Foundry Agent Service · MCP (`mcp` FastMCP, streamable HTTP) · A2A Python SDK · Azure OpenAI, AI Search, Cosmos DB, Blob, Key Vault, Container Apps, ACR · OpenTelemetry + ELK (Elasticsearch, Logstash, Kibana, Filebeat, Metricbeat, Heartbeat, APM Server, ElastAlert2; monitoring v1.2) · Semgrep, Bandit, pip-audit, Gitleaks, Ruff.
 
 ## Repository layout (keep to this)
 ```
@@ -15,7 +15,7 @@ services/          orchestrator/ (main.py, graph.py, webhook.py), scanner_agent/
                    validator_agent/, report_agent/ (templates/), report_validator_agent/, pr_gate_agent/
 evaluation/        seeded_repo/, ground_truth.csv, evaluate.py
 infra/             az scripts or Bicep
-monitoring/        otel-collector, prometheus, tempo, loki, alloy, grafana provisioning, queries/
+monitoring/        otel-collector.yaml, elk/ (logstash, beats, apm, kibana, elastalert, queries), alert_sink/, runbook
 tests/
 docs/              architecture.png, diagram/
 ```

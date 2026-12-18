@@ -7,7 +7,7 @@
 The body names each check and, on failure, only its error code (never messages, hosts or keys):
     {"status": "not_ready", "checks": {"aoai": "ok", "search": "CONFIG_ERROR"}}
 Healthy results are cached for READY_TTL_S (failures only NOT_READY_TTL_S) so probes
-(blackbox exporter, every 60 s) do not hammer Azure.
+(Heartbeat, every 60 s) do not hammer Azure.
 """
 
 from __future__ import annotations

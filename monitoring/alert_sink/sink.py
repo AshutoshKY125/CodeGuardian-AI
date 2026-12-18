@@ -1,7 +1,7 @@
-"""Phase 17: local alert receiver (Grafana webhook contact point).
+"""Alert receiver (Phase 17; ELK since v1.2).
 
-Grafana sends every firing and resolved alert here. Each alert becomes one JSON log line
-(`event: alert.received`), so deliveries are searchable in Loki next to the logs that caused them, and
+ElastAlert2 (Grafana alerting in the v1.1 stack) sends every alert here. Each alert becomes one JSON log
+line (`event: alert.received`), so deliveries are searchable in Kibana next to the logs that caused them, and
 `GET /alerts` lists the last 100 for the drill. Standard library only; runs in python:3.11-slim.
 
     POST /alerts    Grafana webhook payload
@@ -46,6 +46,23 @@ def log(level: str, event: str, **fields) -> None:
     print(json.dumps(line | {k: v for k, v in fields.items() if v not in (None, "")}), flush=True)
 
 
+def from_elastalert(payload: dict) -> dict:
+    """ElastAlert2 posts one flat alert ({alertname, severity, summary, runbook_url, dashboard, service,
+    code}); turn it into the same shape as a Grafana alert so the rest of the code handles both."""
+    kibana = os.environ.get("KIBANA_PUBLIC_URL", "").strip().rstrip("/")
+    board = str(payload.get("dashboard") or "")
+    clean = {k: v for k, v in payload.items() if v not in (None, "", "None")}  # unresolved template fields
+    return {
+        "status": clean.get("status", "firing"),
+        "startsAt": now(),
+        "labels": {
+            k: clean[k] for k in ("alertname", "severity", "service", "code", "component") if k in clean
+        },  # fmt: skip
+        "annotations": {"summary": clean.get("summary", ""), "runbook_url": clean.get("runbook_url")},
+        "panelURL": f"{kibana}/app/dashboards#/view/{board}" if kibana and board else None,
+    }
+
+
 def summarise(alert: dict) -> dict:
     labels = alert.get("labels") or {}
     ann = alert.get("annotations") or {}
@@ -88,7 +105,7 @@ def slack_message(item: dict) -> dict:
     ]
     buttons = []
     if item.get("panel_url"):
-        buttons.append({"type": "button", "text": {"type": "plain_text", "text": "Open in Grafana"},
+        buttons.append({"type": "button", "text": {"type": "plain_text", "text": "Open dashboard"},
                         "url": item["panel_url"]})  # fmt: skip
     runbook = item.get("runbook") or ""
     base = os.environ.get("RUNBOOK_BASE_URL", "").strip().rstrip("/")
@@ -187,8 +204,9 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             self._send(400, {"error": "invalid json"})
             return
+        alerts = payload.get("alerts") or ([from_elastalert(payload)] if payload.get("alertname") else [])
         items = []
-        for alert in payload.get("alerts") or []:
+        for alert in alerts:
             item = summarise(alert)
             items.append(item)
             RECEIVED.append(item)
@@ -198,7 +216,7 @@ class Handler(BaseHTTPRequestHandler):
             fields = {rename.get(k, k): v for k, v in item.items() if k != "received"}
             log(level, "alert.received", **fields)
         forward(items)  # Slack in the background: Grafana's request is never held up
-        self._send(200, {"received": len(payload.get("alerts") or [])})
+        self._send(200, {"received": len(alerts)})
 
     def log_message(self, *args) -> None:  # silence the default access log (probes, Grafana)
         pass

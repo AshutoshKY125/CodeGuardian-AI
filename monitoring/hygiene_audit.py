@@ -1,12 +1,13 @@
+# ruff: noqa: E501  (query bodies read best one per line)
 """Phase 18: telemetry hygiene audit on the LIVE stack (spec 7.12, success criterion "telemetry contains no
 secrets, source code or personal data").
 
     python monitoring/hygiene_audit.py [--hours 6] [--traces 40]
 
-Reads what was actually stored, not what the code intends to store:
-  * Loki: every log line of this Compose project in the window (up to 60 000 lines);
-  * Tempo: all attribute values of the most recent traces;
-  * Prometheus: the label NAMES of every cg_* series.
+Reads what was actually stored in Elasticsearch (ELK stack), not what the code intends to store:
+  * logs-codeguardian-*: every log document of this project's services in the window (up to 60 000);
+  * traces-apm*: every span/transaction document of the most recent scan traces;
+  * metrics-apm.app.*: the label NAMES of the cg.* metric documents.
 and reports:
   1. secret VALUES from .env (keys ending in KEY, SECRET, PASSWORD, TOKEN, CONNECTION_STRING): compared
      in memory, never printed;
@@ -22,15 +23,12 @@ from __future__ import annotations
 import json
 import re
 import sys
-import time
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-LOKI = "http://localhost:3100/loki/api/v1/query_range"
-TEMPO = "http://localhost:3200/api"
-PROM = "http://localhost:9090/api/v1"
+ES = "http://127.0.0.1:9200"
 
 SECRET_SHAPES = {
     "github-token": re.compile(r"\b(ghp|gho|ghs|ghu|github_pat)_[A-Za-z0-9_]{20,}"),
@@ -86,44 +84,63 @@ def find_violations(text: str, secrets: dict[str, str], code: set[str]) -> list[
     return hits
 
 
-def loki_lines(hours: float, cap: int = 60_000) -> list[tuple[str, str]]:
-    end, start, out = int(time.time() * 1e9), int((time.time() - hours * 3600) * 1e9), []
+def es(path: str, body: dict | None = None) -> dict:
+    import base64
+
+    pw = next((v for k, v in env_all().items() if k == "ELASTIC_PASSWORD"), "")
+    auth = base64.b64encode(f"elastic:{pw}".encode()).decode()
+    req = urllib.request.Request(  # noqa: S310 (local stack)
+        f"{ES}/{path}", data=json.dumps(body).encode() if body is not None else None,
+        headers={"Content-Type": "application/json", "Authorization": f"Basic {auth}"},
+    )  # fmt: skip
+    with urllib.request.urlopen(req, timeout=120) as r:  # noqa: S310
+        return json.load(r)
+
+
+def env_all() -> dict[str, str]:
+    env = ROOT / ".env"
+    pairs = (
+        (ln.split("=", 1) for ln in env.read_text(encoding="utf-8").splitlines() if "=" in ln)
+        if env.exists()
+        else ()
+    )
+    return {k.strip(): v.strip().strip('"') for k, v in pairs}
+
+
+def stored_log_lines(hours: float, cap: int = 60_000) -> list[tuple[str, str]]:
+    """Every stored log document (whole _source) of the window, newest first, via search_after."""
+    out: list[tuple[str, str]] = []
+    after = None
     while len(out) < cap:
-        data = get(LOKI, {"query": '{container=~".+", service=~".+"}', "start": start, "end": end,
-                          "limit": 5000, "direction": "backward"})["data"]["result"]  # fmt: skip
-        batch = [(s["stream"].get("service", "?"), v) for s in data for v in s["values"]]
-        if not batch:
+        body = {"size": 5000, "sort": [{"@timestamp": "desc"}, {"_doc": "asc"}],
+                "query": {"range": {"@timestamp": {"gte": f"now-{int(hours * 60)}m"}}}}  # fmt: skip
+        if after:
+            body["search_after"] = after
+        hits = es("logs-codeguardian-*/_search", body)["hits"]["hits"]
+        if not hits:
             break
-        out += [(svc, v[1]) for svc, v in batch]
-        end = min(int(v[0]) for _, v in batch) - 1
-        if len(batch) < 5000:
-            break
+        out += [(h["_source"].get("service", {}).get("name", "?"), json.dumps(h["_source"])) for h in hits]
+        after = hits[-1]["sort"]
     return out
 
 
-def tempo_attribute_text(hours: float, limit: int) -> list[tuple[str, str]]:
-    now = int(time.time())
-    q = '{ name = "scan.run" || name = "webhook.github" }'  # whole scans: the richest traces
-    found = get(f"{TEMPO}/search", {"q": q, "start": now - int(hours * 3600), "end": now, "limit": limit})
+def stored_span_text(hours: float, limit: int) -> list[tuple[str, str]]:
+    """Every span/transaction document (whole _source) of the most recent `limit` scan traces."""
+    roots = es("traces-apm*/_search", {"size": limit, "_source": ["trace.id"], "sort": [{"@timestamp": "desc"}],
+               "query": {"bool": {"filter": [{"terms": {"span.name": ["scan.run", "webhook.github"]}},
+                                             {"range": {"@timestamp": {"gte": f"now-{int(hours * 60)}m"}}}]}}})  # fmt: skip
     out = []
-    for t in found.get("traces", []):
-        trace = get(f"{TEMPO}/traces/{t['traceID']}")
-        for b in trace.get("batches", []):
-            for ss in b.get("scopeSpans", []):
-                for sp in ss.get("spans", []):
-                    vals = [json.dumps(a.get("value", {})) for a in sp.get("attributes", [])]
-                    vals += [json.dumps(e) for e in sp.get("events", [])]
-                    out.append((f"trace {t['traceID'][:12]} span {sp.get('name')}", " ".join(vals)))
+    for tid in {h["_source"]["trace"]["id"] for h in roots["hits"]["hits"]}:
+        docs = es("traces-apm*/_search", {"size": 5000, "query": {"term": {"trace.id": tid}}})["hits"]["hits"]
+        out += [(f"trace {tid[:12]} {d['_source'].get('span', d['_source'].get('transaction', {})).get('name')}",
+                 json.dumps(d["_source"])) for d in docs]  # fmt: skip
     return out
 
 
 def metric_label_names() -> set[str]:
-    names = get(f"{PROM}/label/__name__/values")["data"]
-    labels: set[str] = set()
-    for n in [n for n in names if n.startswith("cg_")]:
-        for s in get(f"{PROM}/series", {"match[]": n})["data"]:
-            labels |= set(s)
-    return labels
+    """Label (dimension) names of the cg.* metric documents: OpenTelemetry attributes become labels.*."""
+    caps = es("metrics-apm.app.*/_field_caps?fields=labels.*,numeric_labels.*")["fields"]
+    return {name.split(".", 1)[1] for name in caps if "." in name}
 
 
 def main() -> int:
@@ -140,10 +157,10 @@ def main() -> int:
             problems[key] = problems.get(key, 0) + 1
             where.setdefault(key, location)
 
-    lines = loki_lines(hours)
+    lines = stored_log_lines(hours)
     for svc, line in lines:
         check("logs", f"service {svc}", line)
-    spans = tempo_attribute_text(hours, traces)
+    spans = stored_span_text(hours, traces)
     for loc, text in spans:
         check("traces", loc, text)
     labels = metric_label_names()

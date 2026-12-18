@@ -66,7 +66,7 @@ def test_fail_node_survives_store_outage(monkeypatch):
 
 
 def test_run_sets_scan_id_for_every_node(monkeypatch, caplog):
-    """Regression (Phase 14 drill): scan.failed must carry scan_id so a failed run can be found in Loki.
+    """Regression (Phase 14 drill): scan.failed must carry scan_id so a failed run can be found in the logs.
     LangGraph runs nodes in copied contexts, so main._run must set scan_id around the whole graph."""
     import asyncio
     import logging

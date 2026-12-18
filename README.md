@@ -56,28 +56,76 @@ docker compose up --build                                # every service; API at
 
 Without Docker, start the services with `uvicorn` / `python -m` (see `docker-compose.yml` for the ports). Set `AGENT_TRANSPORT=local` to run all agents in one process.
 
-### Monitoring (Phase 13+)
+## Access: URLs, ports and logins
 
-`docker compose up -d` also starts the monitoring stack:
-- Every service exports OpenTelemetry traces and metrics to an OTel Collector, which sends traces to Tempo and metrics to Prometheus.
-- Every container writes one JSON log line per event (`trace_id` and `scan_id` on each), and Grafana Alloy ships the lines to Loki.
+Passwords are only in `.env` (never committed). Locally every port is bound to `127.0.0.1`.
+
+**Cloud (Azure VM `vm-cg-ashu`, East US)**
+
+| What | URL | Login |
+|---|---|---|
+| Web app | https://codeguardian-ashu.eastus.cloudapp.azure.com/ui/ | `UI_USER` (first `FEEDBACK_REVIEWERS`) / `VM_UI_PASSWORD` |
+| Presentation and demo guide | https://codeguardian-ashu.eastus.cloudapp.azure.com/ui/presentation.html | same |
+| API docs (Swagger) | https://codeguardian-ashu.eastus.cloudapp.azure.com/docs | same |
+| Health | https://codeguardian-ashu.eastus.cloudapp.azure.com/health | none |
+| GitHub App webhook | https://codeguardian-ashu.eastus.cloudapp.azure.com/webhooks/github | HMAC signature (`GITHUB_WEBHOOK_SECRET`) |
+| Kibana | https://codeguardian-ashu.eastus.cloudapp.azure.com:8443/ | `elastic` / `ELASTIC_PASSWORD`, or read-only `viewer` / `KIBANA_VIEWER_PASSWORD` |
+| Slack alerts | channel `#codeguardian-alerts` (workspace *CodeGuardian AI*) | Slack account |
+
+Only 80/443 (Caddy, Let's Encrypt), 8443 (Kibana) and SSH from the admin IP are open. Everything else on the VM is reachable through an SSH tunnel, for example `ssh -i ~/.ssh/cg_ashu_vm -L 5601:127.0.0.1:5601 -L 9200:127.0.0.1:9200 azureuser@codeguardian-ashu.eastus.cloudapp.azure.com`.
+
+**Local (Docker Compose)**
+
+| Port | Service | Useful URLs |
+|---|---|---|
+| 8080 | orchestrator (`ORCHESTRATOR_HOST_PORT`) | http://localhost:8080/ui/ (app) · http://localhost:8080/ui/presentation.html · http://localhost:8080/docs · `/health` · `/ready` |
+| 8201 | scanner-agent (A2A) | http://localhost:8201/.well-known/agent-card.json · `/health` · `/ready` |
+| 8202 | validator-agent (A2A) | same paths |
+| 8203 | report-agent (A2A) | same paths |
+| 8204 | report-validator-agent (A2A) | same paths |
+| 8205 | pr-gate-agent (A2A) | same paths |
+| 8101 | repo-mcp | http://localhost:8101/mcp (MCP streamable HTTP; try with `npx @modelcontextprotocol/inspector`) |
+| 8102 | analysis-mcp | http://localhost:8102/mcp |
+| 8103 | github-mcp | http://localhost:8103/mcp |
+| 5601 | Kibana | http://localhost:5601 (`elastic` or `viewer`) → Dashboards → *CodeGuardian · 1–7*, Observability → APM, Discover |
+| 9200 | Elasticsearch | http://localhost:9200 (basic auth `elastic`); `/_cat/indices?v`, `/_license` |
+| 4318 | OTel Collector (OTLP/HTTP) | for services run outside Docker |
+| 9096 | alert-sink | http://localhost:9096/alerts (received alerts) · http://localhost:9096/status (Slack on/off, sent, failed) |
+
+Internal only (no host port): Logstash 5044 (Beats in), APM Server 8200 (OTLP from the collector), Filebeat, Metricbeat, Heartbeat, ElastAlert2.
+
+**Other links**
+
+| What | Where |
+|---|---|
+| GitHub App settings | https://github.com/settings/apps → *CodeGuardian AI* |
+| Sandbox repository (demo PRs) | https://github.com/AshutoshKY125/codeguardian-sandbox/pulls |
+| Slack app (webhook) | https://api.slack.com/apps → *CodeGuardian Alerts* → Incoming Webhooks |
+| Azure resources | Azure portal → resource group `Azure` (list: [docs/azure_resources.md](docs/azure_resources.md)) |
+
+### Monitoring and observability (v1.2: ELK stack)
+
+`docker compose up -d` also starts the ELK stack (Elastic 8.19, free Basic licence). The v1.1 Grafana stack (Prometheus, Tempo, Loki, Alloy, Grafana) is kept at git tag `v1.1-grafana-stack`.
+- Every service exports OpenTelemetry traces and metrics to an OTel Collector, which sends them to the Elastic **APM Server**, which writes them to Elasticsearch.
+- Every container writes one JSON log line per event (`trace_id` and `scan_id` on each). **Filebeat** ships the lines to **Logstash**, which parses them, maps them to ECS (`service.name`, `log.level`, `trace.id`, ...), masks secrets and adds `cg.cost_usd`, and indexes them into the `logs-codeguardian-default` data stream (30-day retention).
+- **Metricbeat** collects host and container metrics, **Heartbeat** probes `/health` and `/ready` of all 9 services, **ElastAlert2** runs the alert rules, and **Kibana** shows it all.
 
 | What | URL |
 |---|---|
-| Grafana | http://localhost:3001: user `admin`, password `GRAFANA_ADMIN_PASSWORD` in `.env`. Explore → Tempo → TraceQL `{ name = "scan.run" }` |
-| Prometheus | http://localhost:9090: for example `sum by (mode,status) (increase(cg_scans_total[1h]))` |
-| Logs | Grafana → Explore → Loki: `{container=~".+"} \| scan_id="scan-..."` for one scan; **Open trace** on any line |
-| Errors and health | Each service has `/health` (liveness) and `/ready` (dependencies, error codes only). Prometheus `probe_success == 0` lists anything down. Error codes are explained in [monitoring/error_catalogue.md](monitoring/error_catalogue.md) |
-| Dashboards | Grafana → Dashboards → **CodeGuardian**: 1 Platform Health, 2 Agent Performance, 3 LLM Usage and Cost, 4 PR Gate and Quality, 5 Errors and Logs. Read-only user `viewer` (`python monitoring/grafana/create_viewer.py`, password in `.env`). Generated by `monitoring/grafana/build_dashboards.py`; screenshots in [docs/dashboards](docs/dashboards/) |
-| Alerts and SLOs | 12 Grafana-managed alert rules (generated by `monitoring/grafana/build_alerts.py`) notify the local `alert-sink` webhook (http://localhost:9096/alerts, also in Loki `{service="alert-sink"}`). SLO recording rules: `monitoring/prometheus/rules/slo.rules.yml`; dashboard **6 SLOs and Alerts**. What to do when an alert fires: [monitoring/runbook.md](monitoring/runbook.md) |
-| Hardening (Phase 18) | Per-scan token budget `MAX_TOKENS_PER_SCAN` (all agents; `BUDGET_EXCEEDED` fails closed). Prompt-injection attempts in scanned code are logged as `security.prompt_injection` and alerted, never obeyed. Telemetry audit: `python monitoring/hygiene_audit.py`. Results against the success criteria: [evaluation/EVALUATION.md](evaluation/EVALUATION.md) |
-| Cloud deployment | **https://codeguardian-ashu.eastus.cloudapp.azure.com** (Azure VM `vm-cg-ashu`, HTTPS, login required; Grafana on `:8443`). Deploy or update: `bash deploy/vm/deploy_vm.sh`; see [deploy/vm/README.md](deploy/vm/README.md) |
-| End-to-end check | `python -m evaluation.e2e_check` checks every feature against the live stack (34/34 on 17 Dec) and writes `docs/e2e_report.md` plus the proof table in the presentation (`--no-github` skips PR writes, `--only <text>` re-runs some checks). Fault drill: `python monitoring/drills/run_drill.py [1-4]` |
-| Azure billing | Every Azure resource, SKU and billing meter, plus measured token use: [docs/azure_resources.md](docs/azure_resources.md) |
-| Host and Slack | node-exporter + dashboard **7 Host** (grafana.com 1860, provisioned from a pinned file) with disk and memory alerts. Slack: put an Incoming Webhook URL in `SLACK_WEBHOOK_URL` (`.env`) and alert-sink posts every alert (firing and resolved) to the channel; `SLACK_MIN_SEVERITY` filters, `curl localhost:9096/status` shows delivery counts |
-| Query pack | [monitoring/queries/queries.yaml](monitoring/queries/queries.yaml); run `python monitoring/queries/check_queries.py` to check it |
+| Kibana | http://localhost:5601: user `elastic` (`ELASTIC_PASSWORD` in `.env`) or read-only `viewer` (`KIBANA_VIEWER_PASSWORD`). Discover, APM → Traces, Dashboards |
+| Elasticsearch | http://localhost:9200 (basic auth `elastic`) |
+| Logs | Kibana → Dashboards → **5 Errors and Logs** → *All logs*, KQL `cg.scan_id : "scan-..."` for one scan; copy `trace.id` into APM |
+| Errors and health | Each service has `/health` (liveness) and `/ready` (dependencies, error codes only). **1 Platform Health** shows Heartbeat results. Error codes: [monitoring/error_catalogue.md](monitoring/error_catalogue.md) |
+| Dashboards | Kibana → Dashboards → **CodeGuardian · 1–7**: Platform Health, Agent Performance, LLM Usage and Cost, PR Gate and Quality, Errors and Logs, SLOs and Alerts, Host. Generated by `monitoring/elk/kibana/build_dashboards.py` (checked by `check_dashboards.py`); screenshots in [docs/dashboards/kibana](docs/dashboards/kibana/) |
+| Alerts | 16 ElastAlert2 rules (15 alerts, generated by `monitoring/elk/elastalert/build_rules.py`) post to the local `alert-sink` (http://localhost:9096/alerts), which forwards to Slack when `SLACK_WEBHOOK_URL` is set. What to do when one fires: [monitoring/runbook.md](monitoring/runbook.md) |
+| Hardening (Phase 18) | Per-scan token budget `MAX_TOKENS_PER_SCAN` (all agents; `BUDGET_EXCEEDED` fails closed). Prompt-injection attempts in scanned code are logged as `security.prompt_injection` and alerted, never obeyed. Telemetry audit over what Elasticsearch stored: `python monitoring/hygiene_audit.py`. Results: [evaluation/EVALUATION.md](evaluation/EVALUATION.md) |
+| Cloud deployment | **https://codeguardian-ashu.eastus.cloudapp.azure.com** (Azure VM `vm-cg-ashu`, HTTPS, login required; Kibana on `:8443`). Deploy or update: `bash deploy/vm/deploy_vm.sh`; see [deploy/vm/README.md](deploy/vm/README.md) |
+| End-to-end check | `python -m evaluation.e2e_check` checks every feature against the live stack (35/35 locally on 18 Dec, Slack included) and writes `docs/e2e_report.md` plus the proof table in the presentation (`--no-github` skips PR writes, `--only <text>` re-runs some checks). Fault drill: `python monitoring/drills/run_drill.py [1-4]` |
+| Azure billing | Every Azure resource, SKU and billing meter, plus measured token use: [docs/azure_resources.md](docs/azure_resources.md). The ELK stack runs in containers and adds nothing to the Azure bill beyond the VM |
+| Slack | put an Incoming Webhook URL in `SLACK_WEBHOOK_URL` (`.env`) and alert-sink posts every alert to the channel; `SLACK_MIN_SEVERITY` filters, `curl localhost:9096/status` shows delivery counts |
+| Query pack | 13 ES\|QL queries in [monitoring/elk/queries/queries.yaml](monitoring/elk/queries/queries.yaml); run `python monitoring/elk/queries/check_queries.py` |
 
-Configuration lives in [monitoring/](monitoring/). The guides are in [study/v11_monitoring](study/v11_monitoring/).
+Configuration lives in [monitoring/](monitoring/). The guides are in [study/v11_monitoring](study/v11_monitoring/) (Phase 20 is the ELK stack).
 
 ### Daily start (the shared subscription deletes our Azure resources every night)
 

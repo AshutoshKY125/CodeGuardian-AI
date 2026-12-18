@@ -1,12 +1,12 @@
 # Deploy to an Azure VM (vm-cg-ashu)
 
-The whole system (9 services + the Grafana monitoring stack) runs on one Ubuntu VM with Docker Compose. Caddy adds HTTPS with an automatic Let's Encrypt certificate.
+The whole system (9 services + the ELK monitoring stack) runs on one Ubuntu VM with Docker Compose. Caddy adds HTTPS with an automatic Let's Encrypt certificate.
 
 | URL | What | Login |
 |---|---|---|
 | `https://codeguardian-ashu.eastus.cloudapp.azure.com/` | web app, API, presentation (`/ui/presentation.html`) | `UI_USER` (first `FEEDBACK_REVIEWERS`) / `VM_UI_PASSWORD` from your local `.env` |
 | `https://…/webhooks/github` | GitHub App webhook (HMAC verified; no login) | — |
-| `https://…:8443/` | Grafana (6 dashboards, 13 alerts) | `admin` / `GRAFANA_ADMIN_PASSWORD`, or `viewer` / `GRAFANA_VIEWER_PASSWORD` |
+| `https://…:8443/` | Kibana (7 dashboards, APM, Discover; 15 alerts via ElastAlert2) | `elastic` / `ELASTIC_PASSWORD`, or read-only `viewer` / `KIBANA_VIEWER_PASSWORD` |
 
 **Security model:**
 - Only ports 80, 443 and 8443 are open to the internet. SSH (22) is open to the admin's IP only.

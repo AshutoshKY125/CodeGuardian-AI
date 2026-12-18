@@ -2,8 +2,8 @@
 
 Source of truth: `common/errors.py` (`ErrorCode`, `classify`, `RETRYABLE`). The same code appears in:
 - the span attribute `cg.error_code`, and the span is marked ERROR;
-- the log field `error_code` (Loki);
-- the metric `cg_errors_total{code, component}`, and `cg_retries_total{component, error_code}` for retries;
+- the log field `cg.error_code` (Elasticsearch, `logs-codeguardian-*`);
+- the metric `cg.errors.total` (labels `code`, `component`) and `cg.retries.total` for retries (Elastic APM metrics);
 - the run record (`error_code`, `failed_step`, `duration_ms` in Cosmos `runs` and the UI History tab);
 - node error strings in state: `<step>: [<CODE>] <detail>`.
 
@@ -32,8 +32,8 @@ Source of truth: `common/errors.py` (`ErrorCode`, `classify`, `RETRYABLE`). The 
 
 ## Where to look first
 
-1. **Which runs failed and why:** Loki `{service="orchestrator"} | json | event="scan.failed"` shows `error_code`, `failed_step` and `trace_id`.
-2. **What happened in a run:** `{container=~".+"} | scan_id="<id>"`, ordered by time.
-3. **Root cause:** open the trace (the `trace_id` link) and look for the red span. Its `cg.error_code` and `exception` event name the cause, even when it happened inside another agent.
-4. **Is it widespread?** `sum by (code, component) (increase(cg_errors_total[1h]))` in Prometheus.
-5. **Is a dependency down?** `probe_success{job="readiness"} == 0` shows which service, and `curl http://localhost:<port>/ready` shows which check.
+1. **Which runs failed and why:** Kibana **5 Errors and Logs** → *Failed and incomplete scans* (or KQL `event.action : "scan.failed"`) shows `cg.error_code`, `cg.failed_step` and `trace.id`.
+2. **What happened in a run:** KQL `cg.scan_id : "<id>"` in *All logs*, or ES|QL query `q4_one_scan`.
+3. **Root cause:** open the trace in Kibana **APM** (by `trace.id`) and look for the failed span. Its `cg.error_code` and `exception` event name the cause, even when it happened inside another agent.
+4. **Is it widespread?** **5 Errors and Logs** → *Errors by code*, or ES|QL query `q11_errors_by_code`.
+5. **Is a dependency down?** **1 Platform Health** → *Readiness /ready* (Heartbeat) or ES|QL `q12_not_ready` shows which service, and `curl http://localhost:<port>/ready` shows which check.

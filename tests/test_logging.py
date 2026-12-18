@@ -97,7 +97,7 @@ def test_setup_logging_routes_uvicorn_through_json():
 
 
 def test_benign_mcp_disconnect_errors_are_dropped():
-    """Phase 16: the MCP SDK logs an ERROR on every normal client disconnect; it must not reach Loki."""
+    """Phase 16: the MCP SDK logs an ERROR on every normal client disconnect; never stored."""
     import logging
 
     from common.logging import _DropBenignDisconnects

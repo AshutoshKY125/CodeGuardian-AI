@@ -116,27 +116,35 @@ def run_record(scan_id: str) -> dict:
     return {}
 
 
-def loki(query: str, minutes: int = 30, limit: int = 2000) -> list[dict]:
-    now = time.time()
-    p = {"query": query, "start": f"{int(now - minutes * 60)}000000000", "end": f"{int(now)}000000000",
-         "limit": limit, "direction": "forward"}  # fmt: skip
-    _, d = jget("http://127.0.0.1:3100/loki/api/v1/query_range?" + urllib.parse.urlencode(p))
-    return [json.loads(v[1]) for s in d["data"]["result"] for v in s["values"] if v[1].startswith("{")]
-
-
-def prom(expr: str) -> list[dict]:
-    _, d = jget("http://127.0.0.1:9090/api/v1/query?" + urllib.parse.urlencode({"query": expr}))
-    return d["data"]["result"]
-
-
-def grafana(path: str):
+def es(path: str, body: dict | None = None) -> dict:
+    """Elasticsearch (ELK stack) as the elastic user; password from .env, never printed."""
     import base64
 
-    auth = base64.b64encode(f"admin:{env('GRAFANA_ADMIN_PASSWORD')}".encode()).decode()
+    auth = base64.b64encode(f"elastic:{env('ELASTIC_PASSWORD')}".encode()).decode()
+    code, text = http("POST" if body is not None else "GET", f"http://127.0.0.1:9200/{path}", body,
+                      {"Authorization": f"Basic {auth}"})  # fmt: skip
+    assert code == 200, (code, text[:300])
+    return json.loads(text)
+
+
+def kibana(path: str) -> tuple[int, dict]:
+    import base64
+
+    auth = base64.b64encode(f"elastic:{env('ELASTIC_PASSWORD')}".encode()).decode()
     return jget(
-        f"http://127.0.0.1:{env('GRAFANA_HOST_PORT') or '3001'}{path}",
-        headers={"Authorization": f"Basic {auth}"},
+        f"http://127.0.0.1:5601{path}", headers={"Authorization": f"Basic {auth}", "kbn-xsrf": "true"}
     )
+
+
+def logs(query: dict, size: int = 2000) -> list[dict]:
+    """CodeGuardian log documents (Filebeat -> Logstash -> logs-codeguardian-*)."""
+    res = es("logs-codeguardian-*/_search", {"size": size, "query": query, "sort": [{"@timestamp": "asc"}]})
+    return [h["_source"] for h in res["hits"]["hits"]]
+
+
+def scan_logs(scan_id: str, **term) -> list[dict]:
+    flt = [{"term": {"cg.scan_id": scan_id}}] + [{"term": {k.replace("__", "."): v}} for k, v in term.items()]
+    return logs({"bool": {"filter": flt}})
 
 
 # ------------------------------------------------------------------ A. platform
@@ -343,34 +351,28 @@ def _():
 
 @check("Full scan", "RAG: knowledge-base retrieval used for guidance")
 def _():
-    rag = [l for l in loki(f'{{container=~".+"}} | scan_id="{CTX["full"]}" | json | event=~"rag.*"')]
     spans = CTX.setdefault("trace_spans", trace_spans(CTX["full"]))
     n = sum(1 for s in spans if s[1].startswith("rag"))
-    assert n > 0 or rag, "no rag spans or logs"
+    assert n > 0, "no rag.retrieve spans"
     return f"{n} rag.retrieve spans in the scan trace (AI Search, index security-knowledge)"
 
 
 def trace_spans(scan_id: str) -> list[tuple[str, str]]:
-    lines = loki(f'{{service="orchestrator"}} | scan_id="{scan_id}" | json | trace_id != ""', limit=5)
-    tid = next(ln["trace_id"] for ln in lines if ln.get("trace_id"))
+    """(service, span or transaction name) of every document of the scan's trace in Elastic APM."""
+    tid = next(d["trace"]["id"] for d in scan_logs(scan_id) if d.get("trace", {}).get("id"))
     CTX["trace_id"] = tid
-    _, t = jget(f"http://127.0.0.1:3200/api/traces/{tid}")
-    out = []
-    for b in t["batches"]:
-        svc = next(
-            a["value"]["stringValue"] for a in b["resource"]["attributes"] if a["key"] == "service.name"
-        )
-        out += [(svc, sp["name"]) for ss in b["scopeSpans"] for sp in ss["spans"]]
-    return out
+    res = es("traces-apm*/_search", {"size": 5000, "query": {"term": {"trace.id": tid}},
+                                      "_source": ["service.name", "span.name", "transaction.name"]})  # fmt: skip
+    return [(h["_source"]["service"]["name"],
+             h["_source"].get("span", {}).get("name") or h["_source"].get("transaction", {}).get("name", ""))
+            for h in res["hits"]["hits"]]  # fmt: skip
 
 
 @check("Full scan", "Prompt-injection attempt in scanned code logged as a security event")
 def _():
-    ev = loki(
-        f'{{service="scanner-agent"}} | scan_id="{CTX["full"]}" | json | event="security.prompt_injection"'
-    )
+    ev = scan_logs(CTX["full"], event__action="security.prompt_injection")
     assert ev, "no security.prompt_injection event"
-    return "; ".join(f"{e['pattern']} at {e['file_path']}:{e['line']}" for e in ev[:3])
+    return "; ".join(f"{e['cg']['pattern']} at {e['cg']['file_path']}:{e['cg']['line']}" for e in ev[:3])
 
 
 @check("Full scan", "Evaluation against ground truth (precision / recall)")
@@ -465,7 +467,7 @@ def _():
 
 
 # ------------------------------------------------------------------ E. observability
-@check("Observability", "One trace per scan across all services")
+@check("Observability", "One trace per scan across all services (Elastic APM)")
 def _():
     spans = CTX.get("trace_spans") or trace_spans(CTX["full"])
     svcs = sorted({s for s, _ in spans})
@@ -479,90 +481,119 @@ def _():
     return f"trace {CTX['trace_id'][:12]}: {len(spans)} spans, {len(svcs)} services; span kinds {kinds}"
 
 
-@check("Observability", "Structured JSON logs in Loki, joined by scan_id and trace_id")
+@check(
+    "Observability",
+    "Structured JSON logs in Elasticsearch (Filebeat -> Logstash), joined by scan_id and trace.id",
+)
 def _():
-    lines = loki(f'{{container=~".+"}} | scan_id="{CTX["full"]}"', limit=5000)
-    svcs = sorted({l.get("service") for l in lines})
-    same_trace = sum(1 for ln in lines if ln.get("trace_id") == CTX.get("trace_id"))
+    lines = scan_logs(CTX["full"])
+    svcs = sorted({d.get("service", {}).get("name") for d in lines})
+    same_trace = sum(1 for d in lines if d.get("trace", {}).get("id") == CTX.get("trace_id"))
     assert len(svcs) >= 5, svcs
-    return f"{len(lines)} lines from {len(svcs)} services; {same_trace} carry the scan's trace_id"
+    return f"{len(lines)} lines from {len(svcs)} services; {same_trace} carry the scan's trace.id"
 
 
-@check("Observability", "Business metrics in Prometheus")
+@check("Observability", "Metrics in Elasticsearch: cg.* via APM, host + containers via Metricbeat")
 def _():
-    names = ["cg_scans_total", "cg_findings_total", "cg_llm_tokens", "cg_tool_calls", "cg_pr_decisions",
-             "cg_scan_tokens_count", "cg_security_events", "cg_errors_total"]  # fmt: skip
-    missing = [n for n in names if not prom(n)]
-    assert not missing, missing
-    scans = sum(float(r["value"][1]) for r in prom("sum(cg_scans_total)"))
-    return f"{len(names)} metric families present; cg_scans_total = {scans:.0f} since the last restart"
+    caps = es("metrics-apm.app.*/_field_caps?fields=cg.*")["fields"]
+    want = ["cg.scans.total", "cg.findings.total", "cg.llm.tokens", "cg.tool.calls", "cg.pr.decisions",
+            "cg.scan.tokens", "cg.security.events", "cg.errors.total"]  # fmt: skip
+    missing = [n for n in want if n not in caps]
+    recent = {"range": {"@timestamp": {"gte": "now-5m"}}}
+    host = es(
+        "metricbeat-*/_count", {"query": {"bool": {"filter": [recent, {"term": {"event.module": "system"}}]}}}
+    )["count"]
+    dock = es(
+        "metricbeat-*/_count", {"query": {"bool": {"filter": [recent, {"term": {"event.module": "docker"}}]}}}
+    )["count"]
+    assert not missing and host and dock, (missing, host, dock)
+    return f"{len(want)} cg.* metric families in metrics-apm; last 5 min: {host} host + {dock} container metric documents"
 
 
-@check("Observability", "Seven Grafana dashboards provisioned (6 own + host 1860); all panel queries run")
+@check("Observability", "Seven Kibana dashboards imported; every panel renders")
 def _():
-    code, ds = grafana("/api/search?tag=codeguardian")
-    assert code == 200 and len(ds) == 7, (code, len(ds) if isinstance(ds, list) else ds)
-    out = subprocess.run([sys.executable, "monitoring/grafana/check_dashboards.py", "--range", "3h"], cwd=ROOT,
-                         capture_output=True, text=True, timeout=600)  # fmt: skip
-    last = out.stdout.strip().splitlines()[-1]
+    code, found = kibana("/api/saved_objects/_find?type=dashboard&per_page=50")
+    ours = [d for d in found.get("saved_objects", []) if d["id"].startswith("cg-")]
+    assert code == 200 and len(ours) == 7, (code, len(ours))
+    out = subprocess.run([sys.executable, "monitoring/elk/kibana/check_dashboards.py", "--range", "now-3h"], cwd=ROOT,
+                         capture_output=True, text=True, timeout=900)  # fmt: skip
+    last = [ln for ln in out.stdout.strip().splitlines() if "panels:" in ln][-1]
     assert out.returncode == 0, last
-    return f"{len(ds)} dashboards; {last}"
+    return f"{len(ours)} dashboards; {last}"
 
 
-@check("Observability", "15 alert rules healthy; contact point receiving")
+@check("Observability", "15 alert rules (16 ElastAlert2 rules) running; alerts reach alert-sink")
 def _():
-    code, d = grafana("/api/prometheus/grafana/api/v1/rules")
-    rules = [r for g in d["data"]["groups"] for r in g["rules"]]
-    unhealthy = [r["name"] for r in rules if r["health"] != "ok"]
+    runs = es("elastalert_status_status/_search", {"size": 0, "query": {"range": {"@timestamp": {"gte": "now-30m"}}},
+              "aggs": {"r": {"terms": {"field": "rule_name", "size": 50}}}})["aggregations"]["r"]["buckets"]  # fmt: skip
+    errs = es("elastalert_status_error/_count", {"query": {"range": {"@timestamp": {"gte": "now-1h"}}}})[
+        "count"
+    ]
+    sent = es("elastalert_status/_count", {"query": {"term": {"alert_sent": True}}})["count"]
     _, sink = jget("http://127.0.0.1:9096/alerts")
-    firing = sorted({r["name"] for r in rules if r["state"] == "firing"})
-    assert len(rules) == 15 and not unhealthy, (len(rules), unhealthy)
-    return f"{len(rules)} rules, all healthy; firing now: {firing or 'none'}; {len(sink)} deliveries held by alert-sink"
+    assert len(runs) == 16 and errs == 0, (len(runs), errs)
+    return f"{len(runs)} rules ran in the last 30 min (some run every 15 min), 0 rule errors; {sent} alerts sent; {len(sink)} held by alert-sink"
 
 
-@check("Observability", "SLO recording rules evaluated")
+@check("Observability", "SLOs computable from the stored data")
 def _():
-    sli = {
-        r["metric"]["__name__"].split(":")[1]: round(float(r["value"][1]), 4)
-        for r in prom('{__name__=~"cg:sli.*"}')
+    def ratio(index: str, num: dict, den: dict) -> float | None:
+        d = es(f"{index}/_count", {"query": den})["count"]
+        n = es(f"{index}/_count", {"query": {"bool": {"filter": [den, num]}}})["count"]
+        return n / d if d else None
+
+    week = {"range": {"@timestamp": {"gte": "now-7d"}}}
+    scans = {"bool": {"filter": [week, {"terms": {"event.action": ["scan.completed", "scan.failed"]}}]}}
+    llm = {"bool": {"filter": [week, {"term": {"event.action": "llm.call"}}]}}
+    orch = {
+        "bool": {"filter": [week, {"term": {"monitor.name": "orchestrator"}}, {"term": {"tags": "liveness"}}]}
     }
-    assert len(sli) == 4, sli
+    sli = {
+        "orchestrator availability": ratio("heartbeat-*", {"term": {"monitor.status": "up"}}, orch),
+        "scans without system error": ratio("logs-codeguardian-*", {"bool": {"must_not": {"term": {"cg.complete": False}}, "filter": {"term": {"event.action": "scan.completed"}}}}, scans),
+        "LLM calls succeeding": ratio("logs-codeguardian-*", {"term": {"cg.status": "ok"}}, llm),
+    }  # fmt: skip
+    assert all(v is not None for v in sli.values()), sli
     return "; ".join(f"{k} {v:.2%}" for k, v in sli.items())
 
 
-@check("Observability", "Host metrics (node-exporter): disk and memory headroom")
+@check("Observability", "Heartbeat probes (liveness and readiness, 18 monitors)")
 def _():
-    disk = prom(
-        'min by (mountpoint) (node_filesystem_avail_bytes{job="node", fstype=~"ext4|xfs", mountpoint=~"/|/var/lib"} / node_filesystem_size_bytes{job="node", fstype=~"ext4|xfs", mountpoint=~"/|/var/lib"})'
-    )
-    mem = prom('min(node_memory_MemAvailable_bytes{job="node"} / node_memory_MemTotal_bytes{job="node"})')
-    assert disk and mem, "no node-exporter data"
-    d = ", ".join(f"{x['metric']['mountpoint']} {float(x['value'][1]):.0%} free" for x in disk)
-    return f"disk: {d}; memory {float(mem[0]['value'][1]):.0%} available (alerts at 15 % / 10 %)"
+    res = es("heartbeat-*/_search", {"size": 0, "query": {"range": {"@timestamp": {"gte": "now-3m"}}},
+             "aggs": {"m": {"terms": {"field": "monitor.id", "size": 50},
+                            "aggs": {"last": {"top_hits": {"size": 1, "sort": [{"@timestamp": "desc"}], "_source": ["monitor.status"]}}}}}})  # fmt: skip
+    b = res["aggregations"]["m"]["buckets"]
+    up = sum(1 for x in b if x["last"]["hits"]["hits"][0]["_source"]["monitor"]["status"] == "up")
+    assert len(b) == 18 and up == 18, f"{up}/{len(b)} up"
+    return "18/18 monitors up (latest result each)"
+
+
+@check("Observability", "Host metrics (Metricbeat): data disk and memory headroom")
+def _():
+    recent = {"range": {"@timestamp": {"gte": "now-5m"}}}
+    disk = es("metricbeat-*/_search", {"size": 0, "query": {"bool": {"filter": [recent, {"term": {"metricset.name": "filesystem"}},
+              {"terms": {"system.filesystem.type": ["ext4", "xfs"]}}, {"range": {"system.filesystem.total": {"gte": 10_000_000_000}}}]}},
+              "aggs": {"u": {"max": {"field": "system.filesystem.used.pct"}}}})["aggregations"]["u"]["value"]  # fmt: skip
+    mem = es("metricbeat-*/_search", {"size": 0, "query": {"bool": {"filter": [recent, {"term": {"metricset.name": "memory"}}]}},
+             "aggs": {"u": {"avg": {"field": "system.memory.actual.used.pct"}}}})["aggregations"]["u"]["value"]  # fmt: skip
+    assert disk is not None and mem is not None, (disk, mem)
+    return f"data disk {disk:.0%} used, memory {mem:.0%} used (alerts at 85 % / 90 %)"
 
 
 @check("Observability", "Slack notifications from alert-sink")
 def _():
     _, st = jget("http://127.0.0.1:9096/status")
     if st.get("slack") != "on":
-        return "SKIP", "SLACK_WEBHOOK_URL not set (alerts still reach the webhook contact point)"
+        return "SKIP", "SLACK_WEBHOOK_URL not set (alerts still reach the webhook receiver)"
     assert st["failed"] == 0 or st["sent"] > 0, f"{st['failed']} Slack deliveries failed"
     return f"Slack on; {st['sent']} messages delivered, {st['failed']} failed since alert-sink started"
-
-
-@check("Observability", "Blackbox probes (liveness and readiness, 18 targets)")
-def _():
-    r = prom("probe_success")
-    up = sum(1 for x in r if x["value"][1] == "1")
-    assert len(r) == 18 and up == 18, f"{up}/{len(r)} up"
-    return "18/18 probes up"
 
 
 @check("Observability", "Telemetry hygiene audit (no secrets, code or personal data stored)")
 def _():
     out = subprocess.run([sys.executable, "monitoring/hygiene_audit.py", "--hours", "6", "--traces", "20"], cwd=ROOT,
                          capture_output=True, text=True, timeout=900)  # fmt: skip
-    lines = [l for l in out.stdout.splitlines() if l.strip()]
+    lines = [ln for ln in out.stdout.splitlines() if ln.strip()]
     assert out.returncode == 0, lines[-3:]
     return " · ".join(lines[-2:])
 

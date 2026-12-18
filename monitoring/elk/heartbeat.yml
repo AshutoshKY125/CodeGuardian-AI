@@ -1,0 +1,153 @@
+# Heartbeat (replaces the blackbox exporter): liveness /health every 10 s and readiness /ready every
+# 60 s (20 s timeout) for all 9 services. Results in Elasticsearch (heartbeat-*), shown on the
+# Platform dashboard and used by the Service down / Container instability alerts.
+heartbeat.monitors:
+  - type: http
+    id: liveness-orchestrator
+    name: orchestrator
+    schedule: '@every 10s'
+    timeout: 5s
+    urls: ["http://orchestrator:8000/health"]
+    tags: [liveness]
+    check.response.status: [200]
+  - type: http
+    id: readiness-orchestrator
+    name: orchestrator
+    schedule: '@every 60s'
+    timeout: 20s
+    urls: ["http://orchestrator:8000/ready"]
+    tags: [readiness]
+    check.response.status: [200]
+  - type: http
+    id: liveness-scanner-agent
+    name: scanner-agent
+    schedule: '@every 10s'
+    timeout: 5s
+    urls: ["http://scanner-agent:8000/health"]
+    tags: [liveness]
+    check.response.status: [200]
+  - type: http
+    id: readiness-scanner-agent
+    name: scanner-agent
+    schedule: '@every 60s'
+    timeout: 20s
+    urls: ["http://scanner-agent:8000/ready"]
+    tags: [readiness]
+    check.response.status: [200]
+  - type: http
+    id: liveness-validator-agent
+    name: validator-agent
+    schedule: '@every 10s'
+    timeout: 5s
+    urls: ["http://validator-agent:8000/health"]
+    tags: [liveness]
+    check.response.status: [200]
+  - type: http
+    id: readiness-validator-agent
+    name: validator-agent
+    schedule: '@every 60s'
+    timeout: 20s
+    urls: ["http://validator-agent:8000/ready"]
+    tags: [readiness]
+    check.response.status: [200]
+  - type: http
+    id: liveness-report-agent
+    name: report-agent
+    schedule: '@every 10s'
+    timeout: 5s
+    urls: ["http://report-agent:8000/health"]
+    tags: [liveness]
+    check.response.status: [200]
+  - type: http
+    id: readiness-report-agent
+    name: report-agent
+    schedule: '@every 60s'
+    timeout: 20s
+    urls: ["http://report-agent:8000/ready"]
+    tags: [readiness]
+    check.response.status: [200]
+  - type: http
+    id: liveness-report-validator-agent
+    name: report-validator-agent
+    schedule: '@every 10s'
+    timeout: 5s
+    urls: ["http://report-validator-agent:8000/health"]
+    tags: [liveness]
+    check.response.status: [200]
+  - type: http
+    id: readiness-report-validator-agent
+    name: report-validator-agent
+    schedule: '@every 60s'
+    timeout: 20s
+    urls: ["http://report-validator-agent:8000/ready"]
+    tags: [readiness]
+    check.response.status: [200]
+  - type: http
+    id: liveness-pr-gate-agent
+    name: pr-gate-agent
+    schedule: '@every 10s'
+    timeout: 5s
+    urls: ["http://pr-gate-agent:8000/health"]
+    tags: [liveness]
+    check.response.status: [200]
+  - type: http
+    id: readiness-pr-gate-agent
+    name: pr-gate-agent
+    schedule: '@every 60s'
+    timeout: 20s
+    urls: ["http://pr-gate-agent:8000/ready"]
+    tags: [readiness]
+    check.response.status: [200]
+  - type: http
+    id: liveness-repo-mcp
+    name: repo-mcp
+    schedule: '@every 10s'
+    timeout: 5s
+    urls: ["http://repo-mcp:8000/health"]
+    tags: [liveness]
+    check.response.status: [200]
+  - type: http
+    id: readiness-repo-mcp
+    name: repo-mcp
+    schedule: '@every 60s'
+    timeout: 20s
+    urls: ["http://repo-mcp:8000/ready"]
+    tags: [readiness]
+    check.response.status: [200]
+  - type: http
+    id: liveness-analysis-mcp
+    name: analysis-mcp
+    schedule: '@every 10s'
+    timeout: 5s
+    urls: ["http://analysis-mcp:8000/health"]
+    tags: [liveness]
+    check.response.status: [200]
+  - type: http
+    id: readiness-analysis-mcp
+    name: analysis-mcp
+    schedule: '@every 60s'
+    timeout: 20s
+    urls: ["http://analysis-mcp:8000/ready"]
+    tags: [readiness]
+    check.response.status: [200]
+  - type: http
+    id: liveness-github-mcp
+    name: github-mcp
+    schedule: '@every 10s'
+    timeout: 5s
+    urls: ["http://github-mcp:8000/health"]
+    tags: [liveness]
+    check.response.status: [200]
+  - type: http
+    id: readiness-github-mcp
+    name: github-mcp
+    schedule: '@every 60s'
+    timeout: 20s
+    urls: ["http://github-mcp:8000/ready"]
+    tags: [readiness]
+    check.response.status: [200]
+output.elasticsearch:
+  hosts: ["http://elasticsearch:9200"]
+  username: "elastic"
+  password: "${ELASTIC_PASSWORD}"
+logging.level: warning

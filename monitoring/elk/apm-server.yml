@@ -1,0 +1,10 @@
+# Elastic APM Server (replaces Tempo): receives OpenTelemetry (OTLP) traces and metrics from the
+# OpenTelemetry Collector and stores them in Elasticsearch (traces-apm*, metrics-apm*).
+# Internal network only; no port is published.
+apm-server:
+  host: "0.0.0.0:8200"
+output.elasticsearch:
+  hosts: ["http://elasticsearch:9200"]
+  username: "elastic"
+  password: "${ELASTIC_PASSWORD}"
+logging.level: warning

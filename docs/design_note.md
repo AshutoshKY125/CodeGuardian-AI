@@ -64,4 +64,13 @@ v1.1 replaced Azure Monitor with OpenTelemetry â†’ Prometheus, Tempo and Loki â†
 **Trade-offs:**
 - Repository, scan id and file path stay out of metric labels (cardinality). They live in logs and spans, and dashboards filter by repository through Loki.
 - The token budget is checked per LLM call, so parallel calls can overshoot by one call each.
-- Locally there is one probe location and one notification channel (a webhook receiver). Azure deployment adds a second prober, and e-mail or Teams can be added in `build_alerts.py`.
+- Locally there is one probe location and one notification channel (a webhook receiver, forwarding to Slack when configured).
+
+## 7. v1.2: ELK instead of Grafana
+
+v1.2 replaced Prometheus, Tempo, Loki, Alloy and Grafana with the ELK stack (Elastic 8.19, Basic licence). The OpenTelemetry instrumentation and the JSON log schema did not change: only the collector's exporter and the shippers did. That is the payoff of instrumenting with open standards.
+
+- **Gained:** one store and one query language for logs, traces and metrics; full-text search over logs; ECS field names; ES|QL.
+- **Lost or paid:** Kibana alert connectors (Slack, webhook) and SLOs need paid tiers, so ElastAlert2 sends the alerts and SLOs are TSVB tiles; the APM service map is paid.
+- **Cost:** about 4 GB of RAM against about 1 GB; Elasticsearch needs `vm.max_map_count=262144` on the host.
+- **Lesson:** Kibana's TSVB filter ratios count the numerator over the whole index unless it repeats the denominator's filter (first panels showed 6400 %).

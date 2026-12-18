@@ -118,6 +118,10 @@ Every guide has the same shape: *why it exists → Level 1 foundations → Level
 - [ ] [Phase 18 · Hardening: token budgets, prompt-injection events, telemetry audit, evaluation](v11_monitoring/phase18_skill1_hardening_cost_evaluation.md)
 - [ ] [Phase 19 · Host monitoring (1860), Slack alerts and deploying to a VM](v11_monitoring/phase19_skill1_host_monitoring_slack_deployment.md)
 
+### v1.2 ELK stack (replaces Prometheus, Tempo, Loki, Alloy and Grafana)
+The Phase 13–17 guides still teach the concepts (instrumentation, log schema, errors, dashboards, alerts, SLOs); their Grafana-stack configuration is kept at git tag `v1.1-grafana-stack`. Phase 20 maps every piece to ELK.
+- [ ] [Phase 20 · The ELK stack: Elasticsearch, Logstash, Kibana, Beats, APM and ElastAlert2](v11_monitoring/phase20_skill1_elk_stack.md)
+
 ### Phase 13: Observability, evaluation, security
 - [ ] [Skill 1 · Observability with OpenTelemetry](phase13_observability_eval_security/phase13_skill1_observability_opentelemetry.md)
 - [ ] [Skill 2 · LLM and agent evaluation](phase13_observability_eval_security/phase13_skill2_llm_evaluation.md)

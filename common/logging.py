@@ -3,7 +3,7 @@
 Every line carries, without the caller passing anything:
     ts (UTC), level, service, event, logger, trace_id, span_id, scan_id
 `service` is the cloud role name (set by setup_logging / setup_telemetry); `trace_id` comes from the
-current OpenTelemetry span, so a log line joins its trace in Grafana (Loki -> Tempo). `scan_id`
+current OpenTelemetry span, so a log line joins its trace in Kibana (logs -> APM trace). `scan_id`
 travels in a ContextVar through async code (set by the graph and by A2A skill execution).
 
 Optional fields from the spec go in `extra={"ctx": {...}}`, most easily through `log_event()`:
@@ -11,7 +11,8 @@ Optional fields from the spec go in `extra={"ctx": {...}}`, most easily through 
 Allowed: agent, step, tool, duration_ms, tokens_in, tokens_out, error_code, status, ... (scalars).
 Keys that look like code, prompts or secrets are dropped and every string is masked (spec 7.12).
 
-Collected by Grafana Alloy from container stdout and shipped to Loki (monitoring/alloy/config.alloy).
+Collected from container stdout by Filebeat and parsed by Logstash into Elasticsearch (monitoring/elk/;
+the v1.1 Grafana version used Alloy and Loki).
 """
 
 from __future__ import annotations

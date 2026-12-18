@@ -127,6 +127,28 @@ The wipe loses Cosmos memory (all findings show as *new* the next day) and Blob 
 
 **Found by deploying:** replacing the code folder left running containers on *stale bind mounts*: old dashboards, old rules, no new scrape job. `deploy_vm.sh` now restarts every container that mounts config.
 
+## v1.2 Phase 20: ELK stack replaces the Grafana stack (18 Dec 2026), done
+
+**Why:** the course asks for ELK. Only free (Basic licence) features are used; where Kibana needs a paid licence an open-source tool or a free feature takes its place.
+
+| Before (v1.1) | Now (v1.2) | Notes |
+|---|---|---|
+| Loki + Grafana Alloy | **Filebeat → Logstash → Elasticsearch** | Logstash parses the JSON line, maps to ECS (`service.name`, `log.level`, `trace.id`, `event.action`), masks secrets, adds `cg.cost_usd`; data stream `logs-codeguardian-default`, 30-day retention, explicit `cg.*` mappings (`logs@custom`) |
+| Tempo | **Elastic APM Server** (OTel Collector kept, exporter changed) | `traces-apm-*`; APM UI shows services, transactions and traces (service map is paid; not used) |
+| Prometheus (metrics) | **APM metrics** (`metrics-apm.app.*`) + **Metricbeat** (system, docker) | The `cg.*` OTel metrics land unchanged |
+| blackbox exporter | **Heartbeat** | 18 monitors: `/health` every 10 s, `/ready` every 60 s |
+| node-exporter + dashboard 1860 | **Metricbeat system module** + dashboard **7 Host** | |
+| Grafana dashboards | **Kibana**: 7 dashboards, 80 TSVB panels, 7 saved searches, 5 data views, generated as code (`build_dashboards.py`) and checked against live data (`check_dashboards.py`: 73 panels, 0 errors) | |
+| Grafana alerting | **ElastAlert2** (open source): 16 rules / 15 alerts → `alert-sink` → Slack | Kibana's webhook/Slack connectors need Gold |
+| Prometheus SLO rules | ES counts + TSVB tiles on **6 SLOs and Alerts** | Kibana SLOs need Platinum |
+| PromQL/LogQL query pack | 13 **ES\|QL** queries + checker | |
+
+**Verified locally:** 35/35 end-to-end (Slack skipped: no URL set), 133 unit tests, hygiene audit PASS over 2,314 log lines and 1,135 spans, the prompt-injection alert delivered to alert-sink with a Kibana link.
+
+**Fixed on the way:** Docker Desktop's binary `local` log driver (Filebeat can't read it → `json-file` with rotation); Filebeat container input needs an id (→ `filestream`); Metricbeat 8.19 dropped `-system.hostfs`; TSVB ratios above 100 % (numerator not restricted to the denominator); unmapped `cg.error_code` (explicit mappings + rollover); cost per scan empty (hourly series).
+
+**Cost of the change:** the ELK stack uses about 4 GB of RAM (Elasticsearch 1.8 GB, Kibana 1 GB, Logstash 0.9 GB) against about 1 GB for the Grafana stack. On the 16 GB VM `ES_HEAP=2g`.
+
 ## Deployment to Azure VM (17 Dec 2026), done
 
 **Live:** https://codeguardian-ashu.eastus.cloudapp.azure.com (UI, API, presentation; login = reviewer user + `VM_UI_PASSWORD` in `.env`). Grafana at `:8443`. The webhook `/webhooks/github` has no login and is HMAC-verified.

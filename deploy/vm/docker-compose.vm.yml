@@ -15,12 +15,12 @@ services:
       - caddy-config:/config
     restart: unless-stopped
     networks: [codeguardian]
-    depends_on: [orchestrator, grafana]
+    depends_on: [orchestrator, kibana]
 
-  grafana:
+  kibana:
     environment:
-      GF_SERVER_ROOT_URL: https://${PUBLIC_HOST}:8443/
-      GF_SECURITY_COOKIE_SECURE: "true"
+      SERVER_PUBLICBASEURL: https://${PUBLIC_HOST}:8443
+      XPACK_SECURITY_SECURECOOKIES: "true"
 
 volumes:
   caddy-data: {}

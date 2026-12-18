@@ -1,0 +1,25 @@
+# Filebeat: ships the JSON log lines of this Compose project's own services to Logstash
+# (replaces Grafana Alloy). Other projects' containers on the same machine are never read.
+filebeat.autodiscover:
+  providers:
+    - type: docker
+      hints.enabled: false
+      templates:
+        # Compose names containers <project>-<service>-<n>: only this project's services match.
+        - condition:
+            regexp:
+              docker.container.name: "^capstone_demo-(orchestrator|scanner-agent|validator-agent|report-agent|report-validator-agent|pr-gate-agent|repo-mcp|analysis-mcp|github-mcp|alert-sink|elastalert)-[0-9]+$"
+          config:
+            - type: filestream                  # the 8.x input; the old "container" input is deprecated
+              id: container-${data.docker.container.id}
+              paths: ["/var/lib/docker/containers/${data.docker.container.id}/*.log"]
+              parsers:
+                - container: ~                  # unwraps Docker's JSON log format to the original line
+              prospector.scanner.symlinks: true
+processors:
+  - drop_fields:
+      fields: ["host", "agent.hostname", "agent.name", "agent.id", "agent.version", "agent.type"]
+      ignore_missing: true
+output.logstash:
+  hosts: ["logstash:5044"]
+logging.level: warning

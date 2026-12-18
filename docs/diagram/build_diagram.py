@@ -78,7 +78,7 @@ add('<circle cx="78" cy="64" r="30" fill="#FFFFFF" opacity="0.12"/>')
 add('<path d="M78 40 L98 48 L98 66 C98 79 89 88 78 92 C67 88 58 79 58 66 L58 48 Z" fill="#38BDF8"/>')
 add('<path d="M69 65 L76 72 L88 58" fill="none" stroke="#0B1B3F" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>')
 text(126, 62, "CodeGuardian AI", size=36, weight=800, fill="#FFFFFF")
-text(127, 94, "Agentic code review & PR security gate on Azure · observed with Grafana (v1.1)",
+text(127, 94, "Agentic code review & PR security gate on Azure · observed with the ELK stack (v1.2)",
      size=16.5, fill="#BFDBFE")
 for i, (lbl, w) in enumerate([("LangGraph", 96), ("MCP", 56), ("A2A", 56), ("RAG", 56), ("OTel", 56)]):
     x = 1140 - sum(ww + 8 for _, ww in [("LangGraph", 96), ("MCP", 56), ("A2A", 56), ("RAG", 56), ("OTel", 56)][i:]) + 8
@@ -191,18 +191,18 @@ for (t, tag, body), x in zip(svcs, ax):
     card(x, 1108, 236, 156, AZURE, t, tag=tag, body=body, tint="#F0F7FF")
 
 # ---------- platform ----------
-GRAF = "#F46800"
-text(60, 1302, "OBSERVABILITY (v1.1)", size=13, weight=800, fill=GRAF)
-text(232, 1302, "every service → OTLP → OpenTelemetry Collector · one scan_id + trace_id joins it all",
+GRAF = "#017D73"  # Elastic teal
+text(60, 1302, "OBSERVABILITY (v1.2 · ELK)", size=13, weight=800, fill=GRAF)
+text(262, 1302, "every service → OTLP → OpenTelemetry Collector · one scan_id + trace_id joins it all",
      size=12.5, fill=SLATE)
 plat = [
-    ("Prometheus", ["cg_* + host metrics · exemplars", "SLO rules · blackbox · node-exporter"]),
-    ("Tempo", ["one trace per scan, 9 services", "service graph · span metrics"]),
-    ("Loki + Alloy", ["JSON logs · error codes", "log line → trace link"]),
-    ("Grafana", ["7 dashboards · 15 alert rules", "alerts → Slack · runbook"]),
+    ("Elasticsearch", ["logs · traces · metrics in one store", "data streams · 30-day retention"]),
+    ("Logstash + Beats", ["Filebeat logs → parse · ECS · mask", "Metricbeat host · Heartbeat probes"]),
+    ("Elastic APM", ["OTLP via APM Server", "one trace per scan, 9 services"]),
+    ("Kibana + ElastAlert2", ["7 dashboards · Discover · APM", "15 alerts → Slack · runbook"]),
 ]
 for (t, body), x in zip(plat, ax):
-    card(x, 1314, 236, 96, GRAF, t, body=body, tint="#FFF7ED", title_size=15)
+    card(x, 1314, 236, 96, GRAF, t, body=body, tint="#E6F7F5", title_size=15)
 text(600, 1428, "Platform: Key Vault + managed identity · Container Registry (non-root images) · GitHub App (check run + review)",
      size=11.5, fill=SLATE, anchor="middle")
 

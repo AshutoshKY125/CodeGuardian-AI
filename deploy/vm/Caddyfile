@@ -1,6 +1,6 @@
 # CodeGuardian AI on a VM (deploy/vm). Caddy terminates TLS with an automatic Let's Encrypt certificate.
 #   https://{$PUBLIC_HOST}        app + API (login required) and the GitHub webhook (HMAC, no login)
-#   https://{$PUBLIC_HOST}:8443   Grafana (its own login)
+#   https://{$PUBLIC_HOST}:8443   Kibana (its own login: elastic or the read-only viewer)
 # The app identifies callers by X-User. Here that header is ALWAYS set from the authenticated login,
 # so it cannot be spoofed from the internet.
 {$PUBLIC_HOST} {
@@ -33,5 +33,5 @@
 
 {$PUBLIC_HOST}:8443 {
 	encode gzip
-	reverse_proxy grafana:3000
+	reverse_proxy kibana:5601
 }

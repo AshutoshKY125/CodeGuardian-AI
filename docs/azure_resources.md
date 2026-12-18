@@ -27,7 +27,7 @@ The tenant's clean-up deletes these overnight. The bootstrap recreates them with
 
 ### Measured usage (our own telemetry, for comparison with the AI Services line)
 
-From Prometheus (`cg_llm_tokens`, recorded since the monitoring stack started on 16 Dec 2026):
+From the monitoring stack (`cg_llm_tokens` in Prometheus until 18 Dec; now `cg.tokens_in/out` in Elasticsearch, ES|QL query `q6_tokens_per_day`):
 
 | Measure | Value |
 |---|---|
@@ -41,7 +41,7 @@ Not covered by these numbers: model usage on 14–15 Dec (before monitoring), em
 
 ## 1b. Deployment VM (created 17 Dec 2026, `deploy/vm/`)
 
-Runs the whole system (9 services + the Grafana monitoring stack) at **https://codeguardian-ashu.eastus.cloudapp.azure.com**. It uses the same AI, Search, Cosmos and Storage resources as section 1.
+Runs the whole system (9 services + the ELK monitoring stack) at **https://codeguardian-ashu.eastus.cloudapp.azure.com**. It uses the same AI, Search, Cosmos and Storage resources as section 1.
 
 | Resource name | Type | SKU | Billing |
 |---|---|---|---|
@@ -71,7 +71,7 @@ Not present today. They were created for the Phase 12 deployment and deleted by 
 | `cae-cgashu` | Container Apps environment (Consumption) | no fixed fee on the consumption plan |
 | `cgashu-orchestrator`, `cgashu-scanner-agent`, `cgashu-validator-agent`, `cgashu-report-agent`, `cgashu-report-validator-agent`, `cgashu-pr-gate-agent`, `cgashu-repo-mcp`, `cgashu-analysis-mcp`, `cgashu-github-mcp` | 9 Container Apps | vCPU-seconds and GiB-seconds while running, plus requests (monthly free grant first); the orchestrator keeps 1 replica (min 1), the others scale to 0 |
 | `law-cgashu` | Log Analytics workspace (required by the environment) | ingestion per GB |
-| `appi-cgashu` | Application Insights (v1.0 design; v1.1 uses Grafana instead) | ingestion via the workspace |
+| `appi-cgashu` | Application Insights (v1.0 design; v1.1 used Grafana, v1.2 uses ELK instead) | ingestion via the workspace |
 | `id-cgashu` | user-assigned managed identity | free |
 | `kv-cgashu…` | Key Vault | operations |
 | file share `cgwork` on `stcodeguardashu` | Azure Files (shared `/work` for repo-mcp and analysis-mcp) | capacity + transactions |
@@ -80,7 +80,7 @@ Not present today. They were created for the Phase 12 deployment and deleted by 
 
 | What | Where | Cost |
 |---|---|---|
-| Monitoring stack: OpenTelemetry Collector, Prometheus, Tempo, Loki, Alloy, Grafana, blackbox exporter, alert-sink | Docker Desktop on the training VM | none (open source, local) |
+| Monitoring stack (v1.2): OpenTelemetry Collector, Elasticsearch, Logstash, Kibana, Filebeat, Metricbeat, Heartbeat, APM Server, ElastAlert2, alert-sink | Docker Desktop on the training VM | none (open source, local) |
 | The 9 application containers (local mode) | Docker Desktop | none |
 | GitHub App *CodeGuardian AI* and repository `AshutoshKY125/codeguardian-sandbox` | GitHub | free |
 | Semgrep, Bandit, pip-audit, Gitleaks, Ruff | inside the analysis-mcp image | free (open source) |

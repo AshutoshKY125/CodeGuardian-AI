@@ -1,16 +1,17 @@
 """OpenTelemetry for every CodeGuardian service (Phase 13, monitoring spec section 7).
 
-    services --OTLP/HTTP--> OTel Collector --> Tempo (traces) + Prometheus (metrics) --> Grafana
+    services --OTLP/HTTP--> OTel Collector --> Elastic APM Server --> Elasticsearch --> Kibana
+    (v1.1 used Tempo + Prometheus + Grafana; only the collector's exporter changed.)
 
 Call `setup_telemetry(service_name, app)` once at start-up (A2A services do it in build_a2a_app, MCP
 servers in run_mcp_server, the orchestrator at import). It is a no-op unless
 OTEL_EXPORTER_OTLP_ENDPOINT is set, so unit tests and scripts emit nothing.
 
-- service.name = the cloud role name shown in Grafana (orchestrator, scanner-agent, repo-mcp, ...).
+- service.name = the cloud role name shown in Kibana APM (orchestrator, scanner-agent, repo-mcp, ...).
 - Auto-instrumented: incoming FastAPI/ASGI requests, outgoing httpx (A2A, MCP, Azure OpenAI, GitHub)
   and requests (Azure SDKs). httpx injects W3C `traceparent`, so one scan = one trace across services.
 - Custom spans (spec 7.5) through `span()` / `root_span()`; custom metrics (spec 7.3) are the module
-  level instruments below. Names use dots; Prometheus shows them with underscores (cg_scans_total).
+  level instruments below. Names use dots (cg.scans.total), as stored in Elasticsearch (metrics-apm.*).
 - Noise control: no per-message ASGI send/receive spans; the A2A SDK's internal spans are off
   (OTEL_INSTRUMENTATION_A2A_SDK_ENABLED=false, read at import time, so it is set in Compose).
 - Sampling: 100% here (OTEL_TRACES_SAMPLER_ARG=1.0); production would use ~10% parent-based.
@@ -107,9 +108,9 @@ init_telemetry = setup_telemetry  # backwards-compatible name
 
 
 def _prime_counters(service: str) -> None:
-    """Start alert-relevant counters at 0 for their known label sets. Prometheus' increase()/rate()
-    cannot see the FIRST increment of a series that did not exist before, so without this the
-    first-ever error of a kind would never show on a dashboard or fire an alert (found in the
+    """Start alert-relevant counters at 0 for their known label sets. Rate functions (in v1.1 Prometheus'
+    increase()/rate()) cannot see the FIRST increment of a series that did not exist before, so without this
+    the first-ever error of a kind would never show on a dashboard or fire an alert (found in the
     Phase 15 drill: a first CONFIG_ERROR was invisible to increase(cg_errors_total[15m]))."""
     from common.errors import ErrorCode
 

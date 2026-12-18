@@ -19,7 +19,7 @@
 <path d="M78 40 L98 48 L98 66 C98 79 89 88 78 92 C67 88 58 79 58 66 L58 48 Z" fill="#38BDF8"/>
 <path d="M69 65 L76 72 L88 58" fill="none" stroke="#0B1B3F" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="126" y="62" font-size="36" font-weight="800" fill="#FFFFFF" text-anchor="start" opacity="1">CodeGuardian AI</text>
-<text x="127" y="94" font-size="16.5" font-weight="400" fill="#BFDBFE" text-anchor="start" opacity="1">Agentic code review &amp; PR security gate on Azure · observed with Grafana (v1.1)</text>
+<text x="127" y="94" font-size="16.5" font-weight="400" fill="#BFDBFE" text-anchor="start" opacity="1">Agentic code review &amp; PR security gate on Azure · observed with the ELK stack (v1.2)</text>
 <rect x="788" y="48" width="96" height="28" rx="14.0" fill="#FFFFFF22"/>
 <text x="836.0" y="66.5" font-size="12.5" font-weight="600" fill="#E0F2FE" text-anchor="middle" opacity="1">LangGraph</text>
 <rect x="892" y="48" width="56" height="28" rx="14.0" fill="#FFFFFF22"/>
@@ -207,28 +207,28 @@
 <text x="904" y="1196" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">HTML · PDF · JSON reports</text>
 <text x="904" y="1214" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">report link returned to</text>
 <text x="904" y="1232" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">API caller / PR comment</text>
-<text x="60" y="1302" font-size="13" font-weight="800" fill="#F46800" text-anchor="start" opacity="1">OBSERVABILITY (v1.1)</text>
-<text x="232" y="1302" font-size="12.5" font-weight="400" fill="#475569" text-anchor="start" opacity="1">every service → OTLP → OpenTelemetry Collector · one scan_id + trace_id joins it all</text>
-<rect x="80" y="1314" width="236" height="96" rx="14" fill="#FFF7ED" stroke="#E2E8F0" filter="url(#shadow)"/>
-<rect x="80" y="1314" width="6" height="96" rx="3" fill="#F46800"/>
-<text x="100" y="1344" font-size="15" font-weight="700" fill="#0F172A" text-anchor="start" opacity="1">Prometheus</text>
-<text x="100" y="1368" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">cg_* + host metrics · exemplars</text>
-<text x="100" y="1386" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">SLO rules · blackbox · node-exporter</text>
-<rect x="348" y="1314" width="236" height="96" rx="14" fill="#FFF7ED" stroke="#E2E8F0" filter="url(#shadow)"/>
-<rect x="348" y="1314" width="6" height="96" rx="3" fill="#F46800"/>
-<text x="368" y="1344" font-size="15" font-weight="700" fill="#0F172A" text-anchor="start" opacity="1">Tempo</text>
-<text x="368" y="1368" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">one trace per scan, 9 services</text>
-<text x="368" y="1386" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">service graph · span metrics</text>
-<rect x="616" y="1314" width="236" height="96" rx="14" fill="#FFF7ED" stroke="#E2E8F0" filter="url(#shadow)"/>
-<rect x="616" y="1314" width="6" height="96" rx="3" fill="#F46800"/>
-<text x="636" y="1344" font-size="15" font-weight="700" fill="#0F172A" text-anchor="start" opacity="1">Loki + Alloy</text>
-<text x="636" y="1368" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">JSON logs · error codes</text>
-<text x="636" y="1386" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">log line → trace link</text>
-<rect x="884" y="1314" width="236" height="96" rx="14" fill="#FFF7ED" stroke="#E2E8F0" filter="url(#shadow)"/>
-<rect x="884" y="1314" width="6" height="96" rx="3" fill="#F46800"/>
-<text x="904" y="1344" font-size="15" font-weight="700" fill="#0F172A" text-anchor="start" opacity="1">Grafana</text>
-<text x="904" y="1368" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">7 dashboards · 15 alert rules</text>
-<text x="904" y="1386" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">alerts → Slack · runbook</text>
+<text x="60" y="1302" font-size="13" font-weight="800" fill="#017D73" text-anchor="start" opacity="1">OBSERVABILITY (v1.2 · ELK)</text>
+<text x="262" y="1302" font-size="12.5" font-weight="400" fill="#475569" text-anchor="start" opacity="1">every service → OTLP → OpenTelemetry Collector · one scan_id + trace_id joins it all</text>
+<rect x="80" y="1314" width="236" height="96" rx="14" fill="#E6F7F5" stroke="#E2E8F0" filter="url(#shadow)"/>
+<rect x="80" y="1314" width="6" height="96" rx="3" fill="#017D73"/>
+<text x="100" y="1344" font-size="15" font-weight="700" fill="#0F172A" text-anchor="start" opacity="1">Elasticsearch</text>
+<text x="100" y="1368" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">logs · traces · metrics in one store</text>
+<text x="100" y="1386" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">data streams · 30-day retention</text>
+<rect x="348" y="1314" width="236" height="96" rx="14" fill="#E6F7F5" stroke="#E2E8F0" filter="url(#shadow)"/>
+<rect x="348" y="1314" width="6" height="96" rx="3" fill="#017D73"/>
+<text x="368" y="1344" font-size="15" font-weight="700" fill="#0F172A" text-anchor="start" opacity="1">Logstash + Beats</text>
+<text x="368" y="1368" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">Filebeat logs → parse · ECS · mask</text>
+<text x="368" y="1386" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">Metricbeat host · Heartbeat probes</text>
+<rect x="616" y="1314" width="236" height="96" rx="14" fill="#E6F7F5" stroke="#E2E8F0" filter="url(#shadow)"/>
+<rect x="616" y="1314" width="6" height="96" rx="3" fill="#017D73"/>
+<text x="636" y="1344" font-size="15" font-weight="700" fill="#0F172A" text-anchor="start" opacity="1">Elastic APM</text>
+<text x="636" y="1368" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">OTLP via APM Server</text>
+<text x="636" y="1386" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">one trace per scan, 9 services</text>
+<rect x="884" y="1314" width="236" height="96" rx="14" fill="#E6F7F5" stroke="#E2E8F0" filter="url(#shadow)"/>
+<rect x="884" y="1314" width="6" height="96" rx="3" fill="#017D73"/>
+<text x="904" y="1344" font-size="15" font-weight="700" fill="#0F172A" text-anchor="start" opacity="1">Kibana + ElastAlert2</text>
+<text x="904" y="1368" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">7 dashboards · Discover · APM</text>
+<text x="904" y="1386" font-size="13" font-weight="400" fill="#475569" text-anchor="start" opacity="1">15 alerts → Slack · runbook</text>
 <text x="600" y="1428" font-size="11.5" font-weight="400" fill="#475569" text-anchor="middle" opacity="1">Platform: Key Vault + managed identity · Container Registry (non-root images) · GitHub App (check run + review)</text>
 <rect x="36" y="1436" width="1128" height="128" rx="18" fill="#0B1B3F"/>
 <text x="64" y="1468" font-size="12.5" font-weight="800" fill="#7DD3FC" text-anchor="start" opacity="1">MEASURED 17 DEC 2026 vs TARGET</text>

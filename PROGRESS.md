@@ -143,7 +143,7 @@ The wipe loses Cosmos memory (all findings show as *new* the next day) and Blob 
 | Prometheus SLO rules | ES counts + TSVB tiles on **6 SLOs and Alerts** | Kibana SLOs need Platinum |
 | PromQL/LogQL query pack | 13 **ES\|QL** queries + checker | |
 
-**Verified locally:** 35/35 end-to-end (Slack skipped: no URL set), 133 unit tests, hygiene audit PASS over 2,314 log lines and 1,135 spans, the prompt-injection alert delivered to alert-sink with a Kibana link.
+**Verified on the VM:** 36/36 end-to-end through the SSH tunnel, Slack included (full scan 33 s, PR #1 BLOCK in 19 s, PR #2 APPROVE in 10 s, all 16 rules running, hygiene audit PASS). Locally: 35/35 end-to-end, 133 unit tests, hygiene audit PASS over 2,314 log lines and 1,135 spans, the prompt-injection alert delivered to alert-sink with a Kibana link.
 
 **Fixed on the way:** Docker Desktop's binary `local` log driver (Filebeat can't read it → `json-file` with rotation); Filebeat container input needs an id (→ `filestream`); Metricbeat 8.19 dropped `-system.hostfs`; TSVB ratios above 100 % (numerator not restricted to the denominator); unmapped `cg.error_code` (explicit mappings + rollover); cost per scan empty (hourly series).
 

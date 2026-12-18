@@ -138,7 +138,7 @@ The whole monitoring stack runs in `docker-compose.monitoring.yml` next to the a
 6. ✅ Phase 18: hardening and evaluation re-run (done 17 Dec).
 7. ✅ Phase 19: presentation and demo update, end-to-end check 34/34 (done 17 Dec).
 8. ✅ Deployment: Azure VM `vm-cg-ashu` with HTTPS, 34/34 end-to-end on the VM (17 Dec). The Container Apps variant (Phase 12) remains available.
-9. ✅ Phase 20 (v1.2): the Grafana stack replaced by the ELK stack (Elastic 8.19, free Basic licence only): Elasticsearch, Logstash, Kibana, Filebeat, Metricbeat, Heartbeat, APM Server, plus ElastAlert2 for alerts. Same signals, same 15 alerts, 7 Kibana dashboards; 35/35 end-to-end locally (18 Dec). The Grafana version is kept at git tag `v1.1-grafana-stack`.
+9. ✅ Phase 20 (v1.2): the Grafana stack replaced by the ELK stack (Elastic 8.19, free Basic licence only): Elasticsearch, Logstash, Kibana, Filebeat, Metricbeat, Heartbeat, APM Server, plus ElastAlert2 for alerts. Same signals, same 15 alerts, 7 Kibana dashboards; 35/35 end-to-end locally and 36/36 on the VM (18 Dec). The Grafana version is kept at git tag `v1.1-grafana-stack`.
 
 ## 4. Gate policy (implemented in code, tested in unit tests)
 
